@@ -145,7 +145,7 @@ class Radius(unittest.TestCase):
                   "baselines": {"artifact_round": {}, "critique_round": {},
                                 "task_report": {}, "criteria": {}}}
         s = {"changes": {"CR-0001": change}, "tasks": {}, "artifacts": {},
-             "evidence": {}}
+             "evidence": {}, "phase": "execution"}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(E, "_record"):
             act = E._change_advance(
                 type("I", (), {"id": "INIT-0001", "root": Path(tmp),
@@ -164,10 +164,12 @@ class Radius(unittest.TestCase):
                                 "task_report": {}, "criteria": {"V1": 0}}}
         with tempfile.TemporaryDirectory() as tmp:
             s = {"changes": {}, "tasks": {}, "artifacts": {}, "evidence": {},
+                 "phase": "execution",
                  "dispatches": {}, "answered": {}, "entities": {}, "edges": [],
                  "changes": {}, "lost": {}, "plan_order": [], "plans": {},
                  "policy": {"values": {"spawn_retry_cap": 2,
-                                       "max_evidence_tries": 3}}}
+                                       "max_evidence_tries": 3,
+                                       "deadline_s": 3600}}}
             with mock.patch.object(E, "_record"):
                 # no evidence yet: the lane dispatches a re-proof, never closes
                 act = E._change_advance(
@@ -224,9 +226,10 @@ class Checks(unittest.TestCase):
                                  {"context": {"change": "CR-0009"}})
 
     def test_a_draft_that_drops_a_changed_id_is_refused(self):
-        s = {"changes": {"CR-0001": {"change": {"constraints": ["C1"]}}}}
+        s = {"changes": {"CR-0001": {"state": "requested",
+                                     "change": {"constraints": ["C1"]}}}}
         with self.assertRaises(Rejection) as err:
-            E._check_change_absorbed(s, {"constraints": []},
+            E._check_change_absorbed(s, {"kind": "spec", "constraints": []},
                                      {"context": {"change": "CR-0001"}})
         self.assertEqual(err.exception.code, "change_not_applied")
 
@@ -524,3 +527,13 @@ class Prompts(unittest.TestCase):
         self.assertIn("## Change CR-0001", text)
         self.assertIn("read the RFC", text)
         self.assertIn("CMP-01", text)
+
+    def test_a_prompt_carries_the_liveness_contract(self):
+        """A worker on a long compile learns how to prove it is alive from the
+        dispatch itself, not from a rejection post-mortem."""
+        live = Live()
+        self.addCleanup(live.close)
+        text = E._render_prompt(live.init, fold(live.init.events), self.slot())
+        self.assertIn("## Liveness", text)
+        self.assertIn("kind: heartbeat", text)
+        self.assertIn("INIT-0001-SPEC-01", text)

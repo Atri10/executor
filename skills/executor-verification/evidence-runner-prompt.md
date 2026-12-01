@@ -109,9 +109,9 @@ Subagent (general-purpose):
      "artifacts": ["<path of any artifact the run produced>"]}
     ```
 
-    `unavailable` is a real outcome: the verification gate holds the
-    criterion open until the human accepts it — vaguer than that is a
-    pass nobody earned.
+    `unavailable` is a real outcome, but it discharges a criterion only when
+    the criterion's `accepts` names it; otherwise the gate holds the criterion
+    open. Vaguer than that is a pass nobody earned.
 ```
 
 ## If Your Payload Is Refused

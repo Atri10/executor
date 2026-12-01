@@ -268,6 +268,42 @@ class DecideCommand(CliCase):
         self.assertIn("usage", err)
 
 
+    def test_a_human_abandon_is_accepted_through_decide(self):
+        act = self.live.run(lambda a: a["action"] == "DISPATCH"
+                            and a["role"] == "impl")
+        payload = {"kind": "abandon", "v": "v1",
+                   "dispatch_id": act["dispatch_id"],
+                   "reason": "the dispatch cannot be answered"}
+        code, out, _ = self.cli("decide", self.payload_file(payload))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["accepted"], "abandon")
+
+
+class SchemaCommand(CliCase):
+    def test_schema_prints_the_exact_shape_of_a_kind(self):
+        code, out, _ = self.cli("schema", "evidence")
+        self.assertEqual(code, 0)
+        shape = json.loads(out)
+        self.assertIn("criterion", shape["properties"])
+        self.assertIn("criterion", shape["required"])
+        self.assertEqual(shape["properties"]["kind"]["enum"], ["evidence"])
+
+    def test_schema_covers_artifact_kinds(self):
+        code, out, _ = self.cli("schema", "spec")
+        self.assertEqual(code, 0)
+        self.assertIn("sections", json.loads(out)["properties"])
+
+    def test_an_unknown_kind_is_a_refusal_that_names_the_known_ones(self):
+        code, _, err = self.cli("schema", "bogus")
+        self.assertEqual(code, 2)
+        self.assertIn("evidence", err)
+
+    def test_schema_without_a_kind_is_a_usage_error(self):
+        code, _, err = run(["schema"], self.root)
+        self.assertEqual(code, 2)
+        self.assertIn("usage", err)
+
+
 class Checks(CliCase):
     def test_check_is_clean_on_a_fresh_run(self):
         code, out, _ = self.cli("check")

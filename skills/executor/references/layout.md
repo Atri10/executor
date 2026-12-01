@@ -140,12 +140,17 @@ the journal, and every kind has a schema in `scripts/lib/executor/schemas.py`:
 | `heartbeat` | the bound worker | no — liveness only (`NON_ANSWERING`) |
 | `needs_context`, `spawn_error` | the bound worker | no — `needs_context` frees the task to `ASK`; `spawn_error` reverts it to pending |
 | `merge` | the pump, after the human's merge | no — slot-free; it claims `plan` + `merge_sha` + `branch` and the engine checks the merge contains every task head |
-| `gate_decision`, `ruling`, `resume`, `halt`, `change_request` | the human, via `executor decide` / `executor change` | n/a — `executor ingest` refuses them all as `unauthorized` |
+| `gate_decision`, `ruling`, `resume`, `halt`, `change_request`, `abandon` | the human, via `executor decide` / `executor change` | n/a — `executor ingest` refuses them all as `unauthorized` |
 | `created`, `phase_entered`, `gate_opened`, `task_dispatched`, `abandon`, `preflight`, `policy`, `change_scoped`, `change_applied` | the engine | n/a — `ingest` cannot accept them at all |
 
 A `halt` is the human's alone: a worker that could latch one could stop
 every other worker. While it is latched, `ruling` and `resume` are the only
 kinds ingest accepts.
+
+A human `abandon` is the one human kind that binds a dispatch: it names the
+open dispatch it closes and a mandatory reason, and it never consumes retry
+budget — a decision is not a worker failure. The engine's own timeout
+abandons still count against the cap.
 
 A `change_request` is the only way to change the contract mid-run. It names
 the ids that changed, the engine computes the blast radius from the fold and

@@ -301,6 +301,9 @@ CRITERION = _obj({
     "criterion": _prose(minLength=1),
     "procedure": _prose(minLength=1),
     "cites": _arr(_str()),
+    # `unavailable` discharges only a criterion that names it. `failed` is never
+    # an accepted verdict, so a failing run cannot be waived.
+    "accepts": _arr(_enum("proven", "unavailable"), minItems=1),
 }, req=["id", "criterion", "procedure"])
 
 # A task id inside its plan is T plus exactly two digits: it becomes a
@@ -446,9 +449,12 @@ VERDICT = _obj({
         "quality_verdict", "commit_base", "commit_head",
         "reviewed_package_sha"])
 
+# The entity a heartbeat speaks for: any dispatchable id, not only a task —
+# evidence criteria and artifact targets run long too, and a worker on one of
+# those must be able to prove liveness.
 HEARTBEAT = _obj({
     **_base("heartbeat"),
-    "task": _str(pattern=TASK_ID),
+    "task": _str(pattern=f"(?:{TASK_ID}|{CRITERION_ID}|{ARTIFACT_OR_PLAN})"),
     "note": _str(maxLength=400),
 }, req=["kind", "v", "task"])
 
@@ -539,6 +545,15 @@ RESUME = _obj({
     "reason": _str(minLength=1),
 }, req=["kind", "v", "reason"])
 
+# A human closing a dispatch that cannot be answered honestly. The dispatch id
+# and the reason are both mandatory: the close is a decision, and the journal
+# must show why. Human abandons never consume retry budget; the engine's own
+# timeout abandons still do.
+ABANDON = _obj({
+    **_base("abandon"),
+    "reason": _str(minLength=1),
+}, req=["kind", "v", "dispatch_id", "reason"])
+
 
 POLICY = _obj({
     "v": _enum("v1"),
@@ -567,6 +582,7 @@ SCHEMAS = {
     "merge": MERGE,
     "resume": RESUME,
     "change_request": CHANGE_REQUEST,
+    "abandon": ABANDON,
 }
 
 

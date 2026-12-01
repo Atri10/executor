@@ -7,6 +7,7 @@ import unittest
 
 import _payloads as PL
 from _live import Live
+from executor import engine as E
 from executor.engine import fold, ingest
 from executor.store import Rejection
 
@@ -232,3 +233,94 @@ class AtGate(unittest.TestCase):
         self.assertEqual(live.act()["action"], "GATE")
         ingest(live.init, PL.gate(phase=act["phase"]), actor="human")
         self.assertEqual(live.act()["action"], "CHANGE-SCOPE")
+
+
+class NamedCriterion(unittest.TestCase):
+    def test_a_criterion_the_change_names_is_in_the_radius(self):
+        live = Bound()
+        self.addCleanup(live.close)
+        to_impl(live)
+        ingest(live.init, {"kind": "change_request", "v": "v1", "title": "t",
+                           "requested_by": "o", "why": "w",
+                           "change": {"criteria": ["V1"]}}, actor="human")
+        act = live.act()
+        self.assertEqual(act["action"], "CHANGE-SCOPE")
+        self.assertEqual(act["radius"]["criteria"], ["V1"])
+
+
+class TerminalTasks(unittest.TestCase):
+    """Past execution the impl/review cycle is offline: a lane cannot
+    re-implement anything, so terminal tasks count as satisfied where they
+    stand and re-proof is the criteria radius's job."""
+
+    def file_change(self, live: Live) -> None:
+        ingest(live.init, {"kind": "change_request", "v": "v1", "title": "t",
+                           "requested_by": "o", "why": "w",
+                           "change": {"constraints": ["C1"]}}, actor="human")
+
+    def test_a_lane_past_execution_closes_without_re_implementing(self):
+        live = Bound()
+        self.addCleanup(live.close)
+        live.run(lambda a: a["action"] == "PHASE-ENTER"
+                 and a.get("phase") == "verification")
+        self.file_change(live)
+        act = live.run(lambda a: a["action"] == "CHANGE-DONE")
+        self.assertEqual(act["reason"], "absorbed")
+        impls = [e for e in live.init.events
+                 if e["kind"] == "task_dispatched"
+                 and e["data"].get("role") == "impl"
+                 and e["data"].get("context", {}).get("change") == "CR-0001"]
+        self.assertEqual(impls, [])
+        self.assertEqual(fold(live.init.events)["changes"]["CR-0001"]["state"],
+                         "applied")
+
+    def lane(self, reports_seq: int) -> tuple:
+        live = Live()
+        self.addCleanup(live.close)
+        c = {"id": "CR-0001", "title": "t", "change": {}, "note": "", "seq": 5,
+             "radius": {"artifacts": [], "tasks": ["INIT-0001-P01-T01"],
+                        "criteria": []},
+             "baselines": {"artifact_round": {}, "critique_round": {}}}
+        s = {"phase": "verification",
+             "tasks": {"INIT-0001-P01-T01": {"state": "reported",
+                                             "plan": "INIT-0001-P01"}},
+             "reports": {"INIT-0001-P01-T01": {"_seq": reports_seq}},
+             "artifacts": {}, "evidence": {}, "critiques": {}}
+        return live, E._change_advance(live.init, s, c, 0.0)
+
+    def test_a_re_reported_task_counts_toward_closure(self):
+        """A store upgraded mid-lane may hold tasks a pre-upgrade lane already
+        re-discharged: the fresh report is stricter proof than the state."""
+        _live, act = self.lane(9)
+        self.assertEqual(act["action"], "CHANGE-DONE")
+
+    def test_a_terminal_task_without_a_fresh_report_holds_the_lane(self):
+        _live, act = self.lane(3)
+        self.assertIsNone(act)
+
+
+class ChangeEchoes(unittest.TestCase):
+    """What a redraft must echo of a change, by artifact kind and change state."""
+
+    def state(self, change_state: str) -> dict:
+        return {"changes": {"CR-0001": {"state": change_state,
+                                        "change": {"constraints": ["C1"]}}}}
+
+    def check(self, state: dict, payload: dict) -> None:
+        E._check_change_absorbed(state, payload, {"context": {"change": "CR-0001"}})
+
+    def test_a_redraft_that_drops_a_changed_constraint_is_refused(self):
+        with self.assertRaises(Rejection) as err:
+            self.check(self.state("requested"), PL.art("spec"))
+        self.assertEqual(err.exception.code, "change_not_applied")
+
+    def test_a_redraft_that_carries_the_changed_constraint_passes(self):
+        spec = PL.art("spec", constraints=[{"id": "C1", "constraint": "c",
+                                            "observable": "o"}])
+        self.check(self.state("scoped"), spec)
+
+    def test_an_artifact_kind_that_cannot_carry_the_id_is_not_held_to_it(self):
+        self.check(self.state("requested"), PL.art("adr"))
+
+    def test_a_withdrawn_change_releases_its_redrafts(self):
+        self.check(self.state("withdrawn"), PL.art("spec"))

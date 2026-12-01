@@ -113,6 +113,12 @@ def merge(plan: str = PLAN, sha: str = "abc1234", **extra) -> dict:
             "branch": f"initiative/{INIT}", **extra}
 
 
+def abandon(dispatch: str = "D00001", reason: str = "cannot be answered",
+            **extra) -> dict:
+    return {"kind": "abandon", "v": "v1", "dispatch_id": dispatch,
+            "reason": reason, **extra}
+
+
 GOOD: dict[str, dict] = {
     **{k: art(k) for k in ("charter", "options", "brainstorm", "arch", "adr",
                            "ifce", "design", "spec", "risk")},
@@ -134,4 +140,5 @@ GOOD: dict[str, dict] = {
                        "why": "the constraint was too loose",
                        "change": {"constraints": ["C1"]}},
     "resume": {"kind": "resume", "v": "v1", "reason": "client confirmed"},
+    "abandon": abandon(),
 }

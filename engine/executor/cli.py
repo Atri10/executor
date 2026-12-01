@@ -6,12 +6,13 @@
     executor new "<title>"                     scaffold INIT-NNNN
     executor next [INIT]                       one typed action + its prompt
     executor ingest <path|-> [INIT]            a worker payload: validate → fold → render
-    executor decide <path|-> [INIT]            a human decision: gate_decision, ruling, resume
+    executor decide <path|-> [INIT]            a human decision: gate_decision, ruling, resume, abandon
     executor change <path|-> [INIT]            a mid-run change request; --list reads them
     executor status [INIT]                     gate card
     executor check [INIT] [--secrets]          chain, edges, liveness, layout; or scan for secrets
     executor doctor [INIT]                     check + open dispatches + policy in force
     executor graph [INIT] [--format json|mermaid]
+    executor schema <kind>                   the exact payload shape a kind must satisfy
     executor views [--all] [INIT]            regenerate HTML explorer views
     executor migrate [INIT] [--dry-run|--apply] the version verdict, or convert to this layout
     executor autonomy [INIT] [<phase> <allow|gate|deny>]   per-phase autonomy; deny by default
@@ -35,12 +36,14 @@ from executor.migrate import migrate_layout                        # noqa: E402
 from executor.paths import autonomy_file, docs_root                # noqa: E402
 from executor.policy import (AUTONOMY_MODES, effective_policy,      # noqa: E402
                              normalize_autonomy)
+from executor.schemas import schema_for                          # noqa: E402
 from executor.store import (PHASES, ExecError, Initiative,          # noqa: E402
                             Rejection, find_initiative, meta_file, read_json,
                             repo_root, store_version_verdict, write_json)
 from executor.views import render_all, render_explorer, render_root_all, status_card
 
-HUMAN_COMMANDS = frozenset({"gate_decision", "ruling", "resume", "halt"})
+HUMAN_COMMANDS = frozenset({"gate_decision", "ruling", "resume", "halt",
+                            "abandon"})
 
 
 def _emit(obj) -> None:
@@ -126,7 +129,7 @@ def cmd_decide(args: list[str]) -> int:
     kind = payload.get("kind")
     if kind not in HUMAN_COMMANDS:
         raise Rejection("unauthorized", "$.kind",
-                        "gate_decision, ruling or resume", str(kind),
+                        "gate_decision, ruling, resume or abandon", str(kind),
                         "worker payloads go through `executor ingest`")
     init, _ = _target(args[1:])
     ev = ingest(init, payload, actor="human")
@@ -312,11 +315,21 @@ def cmd_views(args: list[str]) -> int:
     return 0
 
 
+def cmd_schema(args: list[str]) -> int:
+    """Print the exact shape a payload kind must satisfy, so a payload author
+    reads the contract instead of discovering it one rejection at a time."""
+    if not args:
+        raise ExecError("usage: executor schema <kind>", "usage")
+    _emit(schema_for(args[0]))
+    return 0
+
+
 COMMANDS = {"new": cmd_new, "next": cmd_next, "ingest": cmd_ingest,
             "change": cmd_change,
             "decide": cmd_decide, "status": cmd_status, "check": cmd_check,
             "doctor": cmd_doctor, "graph": cmd_graph, "migrate": cmd_migrate,
             "views": cmd_views,
+            "schema": cmd_schema,
             "autonomy": cmd_autonomy}
 
 

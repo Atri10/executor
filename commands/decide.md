@@ -1,9 +1,9 @@
 ---
-description: Record a human decision — gate_decision, ruling, resume, or halt.
+description: Record a human decision — gate_decision, ruling, resume, abandon, or halt.
 argument-hint: [INIT-ID]
 ---
 
-A human decision is a payload whose `kind` is `gate_decision`, `ruling`, `resume`, or `halt` — the engine rejects every other kind here, and worker payloads never go through `decide`. Author the payload to the schema documented in the `executor-initiative` skill, then submit it:
+A human decision is a payload whose `kind` is `gate_decision`, `ruling`, `resume`, `abandon`, or `halt` — the engine rejects every other kind here, and worker payloads never go through `decide`. Author the payload to the schema documented in the `executor-initiative` skill, then submit it:
 
 ```bash
 python3 <plugin>/skills/executor/scripts/executor decide <payload.json|-> [INIT-ID]

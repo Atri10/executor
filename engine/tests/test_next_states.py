@@ -8,9 +8,9 @@ import unittest
 
 import _payloads as PL
 from _live import Live
-from executor.engine import ingest, open_dispatches
+from executor.engine import fold, ingest, open_dispatches
 from executor.policy import DEFAULTS
-from executor.store import append_event, make_event
+from executor.store import Rejection, append_event, make_event
 
 MAX_EVIDENCE_TRIES = DEFAULTS["max_evidence_tries"]
 
@@ -117,6 +117,153 @@ class QuietPolls(LiveCase):
         before = len(self.live.events())
         self.assertEqual(self.live.act()["action"], "DONE")
         self.assertEqual(len(self.live.events()), before)
+
+
+class TwoCriteria(Live):
+    """A verification strategy with two criteria, so the walk has two to order."""
+
+    def answer(self, act: dict) -> dict:
+        if act["role"] == "author" and act["schema"] == "vrfy":
+            return PL.vrfy_payload(("V1", "first"), ("V2", "second"))
+        return super().answer(act)
+
+
+class AcceptedGap(Live):
+    """A criterion whose author accepts `unavailable` as its outcome."""
+
+    def answer(self, act: dict) -> dict:
+        if act["role"] == "author" and act["schema"] == "vrfy":
+            return PL.art("vrfy", criteria=[{"id": "V1", "criterion": "gap",
+                                             "procedure": "run it",
+                                             "accepts": ["proven", "unavailable"]}])
+        return super().answer(act)
+
+
+class EvidenceBudget(LiveCase):
+    def test_a_human_resume_grants_a_fresh_evidence_budget(self):
+        act = self.live.run(lambda a: a["action"] == "DISPATCH" and a["role"] == "evidence")
+        criterion = act["entity"]
+        for _ in range(MAX_EVIDENCE_TRIES):
+            ingest(self.init, PL.evidence(criterion=criterion,
+                                          commit=self.live.git("rev-parse", "HEAD"),
+                                          verdict="failed"))
+            act = self.live.act()
+        self.assertEqual(act["action"], "ESCALATE")
+        ingest(self.init, {"kind": "resume", "v": "v1", "reason": "budget reset"},
+               actor="human")
+        again = self.live.act()
+        self.assertEqual((again["action"], again["role"], again["entity"]),
+                         ("DISPATCH", "evidence", criterion))
+        self.assertEqual(self.live.act()["dispatch_id"], again["dispatch_id"])
+
+
+class ParallelEvidence(unittest.TestCase):
+    def test_an_open_criterion_does_not_hold_back_the_next_one(self):
+        live = TwoCriteria()
+        self.addCleanup(live.close)
+        first = live.run(lambda a: a["action"] == "DISPATCH" and a["role"] == "evidence")
+        self.assertEqual(first["entity"], "V1")
+        second = live.act()
+        self.assertEqual((second["role"], second["entity"]), ("evidence", "V2"))
+        held = live.act()
+        self.assertEqual((held["entity"], held["dispatch_id"]),
+                         ("V1", first["dispatch_id"]))
+
+
+class AcceptedGaps(unittest.TestCase):
+    def test_an_unavailable_verdict_discharges_a_criterion_that_accepts_it(self):
+        live = AcceptedGap()
+        self.addCleanup(live.close)
+        act = live.run(lambda a: a["action"] == "DISPATCH" and a["role"] == "evidence")
+        ingest(live.init, PL.evidence(criterion=act["entity"],
+                                      commit=live.git("rev-parse", "HEAD"),
+                                      verdict="unavailable"))
+        after = live.act()
+        self.assertEqual((after["action"], after["phase"]), ("GATE", "verification"))
+
+    def test_an_unavailable_verdict_does_not_discharge_by_default(self):
+        live = Live()
+        self.addCleanup(live.close)
+        act = live.run(lambda a: a["action"] == "DISPATCH" and a["role"] == "evidence")
+        ingest(live.init, PL.evidence(criterion=act["entity"],
+                                      commit=live.git("rev-parse", "HEAD"),
+                                      verdict="unavailable"))
+        again = live.act()
+        self.assertEqual((again["action"], again["role"]), ("DISPATCH", "evidence"))
+
+
+class HumanAbandons(unittest.TestCase):
+    """A human closing a dispatch that cannot be answered honestly: the close
+    is journaled with its reason, the slot is freed, and no retry budget is
+    consumed — the cause is a decision, not a worker failure."""
+
+    def drive(self, live: Live) -> dict:
+        return live.run(lambda a: a["action"] == "DISPATCH" and a["role"] == "impl")
+
+    def test_a_human_abandon_closes_the_dispatch_without_costing_budget(self):
+        live = Live()
+        self.addCleanup(live.close)
+        act = self.drive(live)
+        ev = ingest(live.init, {"kind": "abandon", "v": "v1",
+                                "dispatch_id": act["dispatch_id"],
+                                "reason": "the dispatch cannot be answered"},
+                    actor="human")
+        self.assertEqual(ev["entity"], act["entity"])
+        s = fold(live.init.events)
+        self.assertEqual(open_dispatches(live.init), [])
+        self.assertEqual(s["lost"], {})
+        self.assertEqual(s["tasks"][act["entity"]]["state"], "pending")
+        again = live.act()
+        self.assertEqual((again["action"], again["role"], again["entity"]),
+                         ("DISPATCH", "impl", act["entity"]))
+        self.assertNotEqual(again["dispatch_id"], act["dispatch_id"])
+
+    def test_a_worker_cannot_abandon(self):
+        live = Live()
+        self.addCleanup(live.close)
+        act = self.drive(live)
+        with self.assertRaises(Rejection) as err:
+            ingest(live.init, {"kind": "abandon", "v": "v1",
+                               "dispatch_id": act["dispatch_id"],
+                               "reason": "r"})
+        self.assertEqual(err.exception.code, "unauthorized")
+
+    def test_an_abandon_naming_no_open_dispatch_is_refused(self):
+        live = Live()
+        self.addCleanup(live.close)
+        self.drive(live)
+        with self.assertRaises(Rejection) as err:
+            ingest(live.init, {"kind": "abandon", "v": "v1",
+                               "dispatch_id": "D99999", "reason": "r"},
+                   actor="human")
+        self.assertEqual(err.exception.code, "no_open_slot")
+
+    def test_the_reason_is_mandatory(self):
+        live = Live()
+        self.addCleanup(live.close)
+        act = self.drive(live)
+        with self.assertRaises(Rejection) as err:
+            ingest(live.init, {"kind": "abandon", "v": "v1",
+                               "dispatch_id": act["dispatch_id"]},
+                   actor="human")
+        self.assertEqual(err.exception.code, "required")
+
+
+class Heartbeats(unittest.TestCase):
+    def test_a_heartbeat_may_name_an_evidence_criterion(self):
+        """An evidence worker on a long compile proves liveness for its
+        criterion entity; the dispatch stays open, since a heartbeat
+        answers nothing."""
+        live = Live()
+        self.addCleanup(live.close)
+        act = live.run(lambda a: a["action"] == "DISPATCH"
+                       and a["role"] == "evidence")
+        ingest(live.init, {"kind": "heartbeat", "v": "v1",
+                           "task": act["entity"], "note": "cold compile"})
+        s = fold(live.init.events)
+        self.assertIn("last_beat", s["dispatches"][act["dispatch_id"]])
+        self.assertNotEqual(open_dispatches(live.init), [])
+
 
 
 if __name__ == "__main__":

@@ -474,7 +474,7 @@ NOT-RUN/UNAVAILABLE record where nothing feasible exists. The verification
 phase turns the `vrfy` criteria into `evidence` payloads with observed
 output, and `executor status` counts every criterion as proven, failed,
 unavailable, or unanswered — a criterion nobody ran is unproven however
-obviously it "must" work.
+obviously it "must" work. A criterion discharges on `proven`, or on `unavailable` when its `accepts` names it.
 
 ### Upstream drift has a seat
 

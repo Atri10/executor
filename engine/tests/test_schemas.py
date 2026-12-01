@@ -61,6 +61,7 @@ REQUIRED = {
     "change_request": {"kind", "v", "title", "requested_by", "why",
                        "change"},
     "resume": {"kind", "v", "reason"},
+    "abandon": {"kind", "v", "dispatch_id", "reason"},
 }
 EXTRA_KEYS = {
     **{k: ART_KEYS for k in ("options", "brainstorm", "adr", "ifce")},
@@ -91,11 +92,12 @@ EXTRA_KEYS = {
     "resume": BASE_KEYS | {"reason"},
     "change_request": BASE_KEYS | {"title", "requested_by", "why", "change",
                                    "note"},
+    "abandon": BASE_KEYS | {"reason"},
 }
 RUNTIME_KINDS = ["report", "verdict", "heartbeat", "evidence",
                  "gate_decision", "ruling", "audit", "halt",
                  "spawn_error", "needs_context", "merge", "resume",
-                 "change_request"]
+                 "change_request", "abandon"]
 
 
 class SchemaCase(unittest.TestCase):
@@ -480,7 +482,7 @@ class IdAnchoringTests(SchemaCase):
     """Ids become directory names and graph keys: they must match exactly."""
 
     def test_task_ids_are_full_task_ids_everywhere_they_appear(self):
-        cases = {"report": "task", "verdict": "task", "heartbeat": "task",
+        cases = {"report": "task", "verdict": "task",
                  "needs_context": "task", "ruling": "for_task"}
         for kind, key in cases.items():
             payload = {**GOOD[kind], key: TASK}
@@ -494,6 +496,18 @@ class IdAnchoringTests(SchemaCase):
                     self.kind_rejects({**payload, key: bad}, "pattern",
                                       f"$.{key}")
         validate({**GOOD["ruling"], "for_task": PLAN}, schema_for("ruling"))
+
+    def test_a_heartbeat_may_name_any_dispatchable_entity(self):
+        """Evidence criteria and artifact targets run long too: a worker on
+        one of those proves liveness the same way a task worker does."""
+        for good in (TASK, "V1", f"{INIT}-SPEC-01", PLAN):
+            with self.subTest(entity=good):
+                validate({**GOOD["heartbeat"], "task": good},
+                         schema_for("heartbeat"))
+        for bad in ("T01", "v1", "spec", f"x{TASK}", f"{TASK}x", ""):
+            with self.subTest(entity=bad):
+                self.kind_rejects({**GOOD["heartbeat"], "task": bad},
+                                  "pattern", "$.task")
 
     def test_criterion_ids_are_anchored(self):
         for good in ("V1", "V12", "V007"):
@@ -1076,6 +1090,7 @@ BOUNDS = {
     ("artifact", "requirements[].requirement", "minLength"): 1,
     ("artifact", "constraints[].constraint", "minLength"): 1,
     ("artifact", "criteria", "minItems"): 1,
+    ("artifact", "criteria[].accepts", "minItems"): 1,
     ("artifact", "criteria[].criterion", "minLength"): 1,
     ("artifact", "criteria[].procedure", "minLength"): 1,
     ("artifact", "objective", "minLength"): 1,
@@ -1110,6 +1125,7 @@ BOUNDS = {
     ("ruling", "decision", "minLength"): 1,
     ("ruling", "why", "minLength"): 1,
     ("resume", "reason", "minLength"): 1,
+    ("abandon", "reason", "minLength"): 1,
     ("audit", "round", "minimum"): 1,
     ("audit", "findings[].id", "minLength"): 1,
     ("policy", "clean_quality", "minItems"): 1,
@@ -1132,6 +1148,7 @@ CONSTRAINTS = ("minLength", "maxLength", "minItems", "minimum")
 PATTERN_SAMPLES = {
     P.TASK_ID: TASK, P.PLAN_ID: PLAN, P.DISPATCH_ID: "D00001",
     f"(?:{P.TASK_ID}|{P.PLAN_ID}|{P.CHANGE_ID})": TASK,
+    f"(?:{P.TASK_ID}|{S.CRITERION_ID}|{S.ARTIFACT_OR_PLAN})": TASK,
     S.ARTIFACT_OR_PLAN: PLAN, S.TASK_LOCAL: "T01",
     S.REQUIREMENT_ID: "R1", S.CONSTRAINT_ID: "C1", S.CRITERION_ID: "V1",
     S.BRANCH_NAME: "task/INIT-0001-P01-T01",

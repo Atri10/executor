@@ -43,7 +43,7 @@ means something the protocol forbids.
 |---|---|---|---|
 | `no_open_slot` | `$` | The payload answers no open dispatch, or answers the wrong one | Pointing `dispatch_id` at the open slot, or re-running `executor next` |
 | `no_open_gate` | `$.phase` | A `gate_decision` names a phase whose gate is not open | The current gate, from `executor status` |
-| `unauthorized` | `$.kind` | A payload kind only a human may write (`gate_decision`, `ruling`, `resume`, `halt`, `change_request`) came through `ingest` | `executor decide` (or `executor change`), which stamps `actor: human` |
+| `unauthorized` | `$.kind` | A payload kind only a human may write (`gate_decision`, `ruling`, `resume`, `halt`, `change_request`, `abandon`) came through `ingest` | `executor decide` (or `executor change`), which stamps `actor: human` |
 | `halted` | `$.kind` | A worker payload arrived while the run is halted | A human `resume` first |
 | `not_halted` | `$.kind` | `resume` arrived on a running run | Nothing — remove the payload |
 | `unknown_entity` | `$.for_task`, `$.plan`, `$.target` | The named task, plan, change, or artifact does not exist | An ID from the fold, verbatim |

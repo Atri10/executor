@@ -61,6 +61,7 @@ repository.
 | `criterion` | The `R<nn>` or `C<nn>` proven, plus its short name |
 | `procedure` | The exact command, or numbered manual steps. Copy-paste correct |
 | `cites` | The spec rows this criterion proves |
+| `accepts` | Optional; default `["proven"]`. Add `"unavailable"` only for an accepted gap the spec owns: the criterion cannot be observed in this slice and its `procedure` says so. `failed` is never accepted |
 
 **One row per requirement, minimum.** A requirement needing two methods —
 a unit test for the calculation and a manual check of the rendered

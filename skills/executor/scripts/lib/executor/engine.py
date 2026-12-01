@@ -55,12 +55,13 @@ from .views import (render_all, render_handoff_index, render_handoff_md,
 # concern, or stop the run. `halt` is here because a worker that can latch a
 # halt can stop every other worker (audit D09).
 HUMAN_KINDS = frozenset({"gate_decision", "ruling", "resume", "halt",
-                         "change_request"})
+                         "change_request", "abandon"})
 # While the run is halted only these may land: a human ending the halt, or the
 # ruling the halt may be waiting on.
 HALT_OPEN_KINDS = frozenset({"ruling", "resume"})
-# Kinds that answer no dispatch: human decisions, halts and the merge record.
-SLOT_FREE_KINDS = HUMAN_KINDS | {"halt", "merge"}
+# Kinds that answer no dispatch. A human `abandon` is the exception among
+# human kinds: it binds to the open dispatch it closes.
+SLOT_FREE_KINDS = (HUMAN_KINDS - {"abandon"}) | {"merge"}
 # Kinds the engine writes itself; a worker can never produce these.
 ENGINE_KINDS = frozenset({"created", "phase_entered", "gate_opened",
                           "task_dispatched", "abandon", "preflight", "policy",
@@ -305,6 +306,7 @@ def fold(events: list[dict]) -> dict:
         "dispatches": {}, "answered": {}, "lost": {},
         "needs_ruling": [], "questions": [], "changes": {},
         "halt": None, "done": False, "entities": {}, "edges": [],
+        "resume_epoch": 0,
         "policy": default_state(),
         "seq": len(events),
         "last_ts": events[-1]["ts"] if events else "",
@@ -338,6 +340,7 @@ def _apply(s: dict, ev: dict) -> None:
         s["halt"] = d.get("reason", "halted")
     elif k == "resume":
         s["halt"] = None
+        s["resume_epoch"] += 1
     elif k in ARTIFACT_KINDS:
         _apply_artifact(s, k, e, d)
     elif k == "audit":
@@ -345,7 +348,8 @@ def _apply(s: dict, ev: dict) -> None:
     elif k == "task_dispatched":
         _apply_dispatch(s, ev, d)
     elif k == "abandon":
-        _apply_lost(s, did, "abandoned", d.get("reason", "abandoned"))
+        _apply_lost(s, did, "abandoned", d.get("reason", "abandoned"),
+                    counted=ev.get("actor") != "human")
     elif k == "spawn_error":
         _apply_lost(s, did, "spawn_error", d["error_class"])
     elif k == "report":
@@ -366,7 +370,7 @@ def _apply(s: dict, ev: dict) -> None:
     elif k == "preflight":
         _apply_preflight(s, d)
     elif k == "evidence":
-        s["evidence"].setdefault(d["criterion"], []).append(d)
+        s["evidence"].setdefault(d["criterion"], []).append({**d, "_epoch": s["resume_epoch"]})
     elif k == "policy":
         s["policy"] = {**d, "recorded": True}
     elif k == "merge":
@@ -518,7 +522,9 @@ def _blast_radius(s: dict, change: dict) -> dict:
             continue
         for crit in a.get("criteria", []):
             cites = set(crit.get("cites", []))
-            if cites & seeds or cites & set(artifacts):
+            if crit["id"] in change.get("criteria", []):
+                criteria[crit["id"]] = "named"
+            elif cites & seeds or cites & set(artifacts):
                 criteria[crit["id"]] = "cites"
     changed = True
     while changed:                      # reverse cite closure
@@ -612,17 +618,21 @@ def _apply_dispatch(s: dict, ev: dict, d: dict) -> None:
     _edge(s, did, e, "dispatched")
 
 
-def _apply_lost(s: dict, did: str | None, key: str, value: str) -> None:
+def _apply_lost(s: dict, did: str | None, key: str, value: str,
+                counted: bool = True) -> None:
     """A dispatch closed without an answer: the worker never started (spawn
     error) or went silent past its deadline (abandon). The task returns to the
-    state it was dispatched from, and the loss counts against the retry cap."""
+    state it was dispatched from. The loss counts against the retry cap only
+    when a worker failure caused it; a human abandon records a decision, not
+    a failure, and never consumes retry budget."""
     dsp = s["dispatches"].get(did)
     if dsp is None:
         return
     dsp[key] = value
-    rnd = (dsp.get("context") or {}).get("round", 0)
-    lk = f"{dsp['entity']}:{dsp['schema']}:{rnd}"
-    s["lost"][lk] = s["lost"].get(lk, 0) + 1
+    if counted:
+        rnd = (dsp.get("context") or {}).get("round", 0)
+        lk = f"{dsp['entity']}:{dsp['schema']}:{rnd}"
+        s["lost"][lk] = s["lost"].get(lk, 0) + 1
     t = s["tasks"].get(dsp["entity"])
     if t is not None:
         t["state"] = t.get("prior_state", "pending")
@@ -747,6 +757,14 @@ def _criteria_defs(s: dict) -> list[dict]:
         if a["kind"] == "vrfy":
             out.extend(a.get("criteria", []))
     return out
+
+
+def _settled(s: dict, crit: dict) -> bool:
+    """A criterion is discharged by its latest verdict when the criterion accepts
+    that verdict. `proven` is the default; `unavailable` counts only when the
+    artifact author declared it through `accepts`."""
+    runs = s["evidence"].get(crit["id"], [])
+    return bool(runs) and runs[-1]["verdict"] in crit.get("accepts", ["proven"])
 
 
 def _last_findings(s: dict, tid: str) -> list[dict]:
@@ -1032,24 +1050,30 @@ def _change_advance(init: Initiative, s: dict, c: dict, now: float):
             return _dispatch(init, s, "audit", aid, "audit", now=now,
                              context={"round": _audit_rounds(s, aid) + 1,
                                       "findings": [], "change": c["id"]})
-    for tid in _change_order(s, radius["tasks"]):
-        row = s["tasks"].get(tid)
-        if row is None or row["state"] not in ("pending", "complete"):
-            continue                    # in flight: the ordinary loop owns it
-        if row["state"] == "complete" and _last_report_seq(s, tid) > c["seq"]:
-            continue                    # already redone since the change
-        if not _ready(s, row):
-            continue
-        base = _plan_base(init.root, row["plan"])
-        _require_plan_docs(init, row["plan"], base)
-        _require_dependencies(init, s, tid, base)
-        return _dispatch(init, s, "impl", tid, "report", now=now,
-                         base=base, context=ctx)
+    # Past execution the impl/review cycle is offline: a lane cannot
+    # re-implement anything, so tasks are never re-dispatched. Re-proof is the
+    # criteria radius's job; a criterion that fails escalates to a human, and
+    # work that genuinely needs new code is a plan redraft, not a lane.
+    terminal = PHASES.index(s["phase"]) > PHASES.index("execution")
+    if not terminal:
+        for tid in _change_order(s, radius["tasks"]):
+            row = s["tasks"].get(tid)
+            if row is None or row["state"] not in ("pending", "complete"):
+                continue                # in flight: the ordinary loop owns it
+            if row["state"] == "complete" and _last_report_seq(s, tid) > c["seq"]:
+                continue                # already redone since the change
+            if not _ready(s, row):
+                continue
+            base = _plan_base(init.root, row["plan"])
+            _require_plan_docs(init, row["plan"], base)
+            _require_dependencies(init, s, tid, base)
+            return _dispatch(init, s, "impl", tid, "report", now=now,
+                             base=base, context=ctx)
+    defs = {x["id"]: x for x in _criteria_defs(s)}
     for cid in radius["criteria"]:
-        runs = s["evidence"].get(cid, [])
-        if runs and runs[-1]["verdict"] == "proven":
+        crit = defs.get(cid, {"id": cid})
+        if _settled(s, crit):
             continue
-        crit = next((x for x in _criteria_defs(s) if x["id"] == cid), {})
         return _dispatch(init, s, "evidence", cid, "evidence", now=now,
                          context={"criterion": crit.get("criterion", ""),
                                   "procedure": crit.get("procedure", ""),
@@ -1059,6 +1083,12 @@ def _change_advance(init: Initiative, s: dict, c: dict, now: float):
         row = s["tasks"].get(tid)
         if row is None:
             continue
+        if terminal:
+            # A terminal task is satisfied where it stands; one a lane already
+            # re-discharged before the upgrade counts through its fresh report.
+            if row["state"] == "complete" or _last_report_seq(s, tid) > c["seq"]:
+                continue
+            return None                 # in flight: wait for the report
         if row["state"] != "complete" or _last_report_seq(s, tid) <= c["seq"]:
             return None                 # in flight or not redone yet
     reason = "absorbed" if (radius["tasks"] or radius["artifacts"]) else "no_impact"
@@ -1221,17 +1251,30 @@ def _author(init: Initiative, s: dict, kind: str, now: float) -> dict:
 
 
 def _verification(init: Initiative, s: dict, now: float):
+    cap = s["policy"]["values"]["max_evidence_tries"]
+    held: dict | None = None
     for crit in _criteria_defs(s):
-        runs = s["evidence"].get(crit["id"], [])
-        if runs and runs[-1]["verdict"] == "proven":
+        if _settled(s, crit):
             continue
-        cap = s["policy"]["values"]["max_evidence_tries"]
-        if len(runs) >= cap:
+        if _open_for(s, crit["id"], "evidence") is not None:
+            # An open dispatch must not starve the walk: later criteria dispatch
+            # now. It still holds the gate, so it is re-emitted once nothing else
+            # can be dispatched.
+            held = held or crit
+            continue
+        runs = s["evidence"].get(crit["id"], [])
+        # Only attempts made since the last human resume count against the cap.
+        tries = sum(1 for r in runs if r["_epoch"] == s["resume_epoch"])
+        if tries >= cap:
             return _escalate(init, f"{crit['id']} not proven after "
                                    f"{cap} attempts")
         return _dispatch(init, s, "evidence", crit["id"], "evidence", now=now,
                          context={"criterion": crit["criterion"],
                                   "procedure": crit["procedure"]})
+    if held is not None:
+        return _dispatch(init, s, "evidence", held["id"], "evidence", now=now,
+                         context={"criterion": held["criterion"],
+                                  "procedure": held["procedure"]})
     return None
 
 
@@ -1493,6 +1536,16 @@ def _render_prompt(init: Initiative, s: dict, sl: dict) -> str:
               + ", ".join(f"`{k}`" for k in req)
               + ". Prose goes in string fields; structure is yours to fill, "
                 "not to invent."]
+    deadline = int(s["policy"]["values"]["deadline_s"])
+    lines += ["", "## Liveness",
+              "Work that runs long in one stretch (cold compiles, big test "
+              "suites) must prove it is alive: emit a payload of "
+              f"`kind: heartbeat` with `task` set to `{e}` and a short "
+              f"`note`, the same way you emit your final payload, at least "
+              f"every {deadline // 2} seconds of wall-clock work. Silence "
+              f"past {deadline} seconds abandons the dispatch however "
+              "healthy you are; the clock measures your last heartbeat, "
+              "not your effort."]
     return "\n".join(lines) + "\n"
 
 
@@ -1582,7 +1635,7 @@ def _bind(s: dict, p: dict) -> dict:
     none is unsolicited and is refused: the engine decides what is asked."""
     kind = p["kind"]
     open_ = _open_slots(s)
-    if kind == "spawn_error":
+    if kind in ("spawn_error", "abandon"):
         cands = [x for x in open_ if x["dispatch_id"] == p.get("dispatch_id")]
     elif kind in ("heartbeat", "needs_context"):
         cands = [x for x in open_ if x["entity"] == p["task"]]
@@ -1629,7 +1682,7 @@ def _check(init: Initiative, s: dict, p: dict, sl: dict) -> str:
     if k == "audit":
         _check_audit(p, sl)
         return p["target"]
-    if k == "spawn_error":
+    if k in ("spawn_error", "abandon"):
         return sl["entity"]
     return p["task"]          # heartbeat, needs_context
 
@@ -1810,10 +1863,13 @@ def _check_change_absorbed(s: dict, p: dict, sl: dict) -> None:
     if not cid:
         return
     c = s["changes"].get(cid)
-    if c is None:
+    # The echo binds only while the change is open, and only for the ids this
+    # artifact kind can declare. Otherwise the dispatch could never be answered.
+    if c is None or c["state"] not in ("requested", "scoped"):
         return
-    want = (set(c["change"].get("constraints", []))
-            | set(c["change"].get("requirements", [])))
+    props = schema_for(p["kind"])["properties"]
+    want = {x for key in ("constraints", "requirements") if key in props
+            for x in c["change"].get(key, [])}
     missing = want - _declared_ids(p)
     if missing:
         raise Rejection("change_not_applied", "$.constraints",

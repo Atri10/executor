@@ -165,7 +165,7 @@ dispatch or an ingest — never you doing the work:
 - An **ingest** is a transition: the payload lands in the journal, the fold
   updates, and the next `executor next` decides again. `executor ingest`
   is for worker payloads; `executor decide` is for the human-only kinds —
-  `gate_decision`, `ruling`, `resume`, `halt` — which the CLI stamps
+  `gate_decision`, `ruling`, `resume`, `halt`, `abandon` — which the CLI stamps
   `actor: human` so a worker cannot claim them.
 
 A refused payload writes nothing, and every refusal names a code and a
@@ -196,7 +196,7 @@ the payload you are about to ingest, ingest it.
   Taking over the task yourself deletes the audit trail and is the single
   most damaging thing a pump can do.
 - **Never answers a human-only kind.** `gate_decision`, `ruling`,
-  `resume`, and `halt` are refused by `executor ingest` as
+  `resume`, `abandon`, and `halt` are refused by `executor ingest` as
   `unauthorized`; only `executor decide` writes them, as `actor: human`.
   A `change_request` is human-filed too, through `executor change`. You
   may recommend a waiver of an open finding; you may never grant one, and
