@@ -7,6 +7,45 @@ project is tagged; between releases, entries are dated and `main` moves.
 
 ## [Unreleased]
 
+## [2.3.0] — 2026-12-01
+
+### Added
+
+- A `vrfy` criterion may declare `accepts: ["proven", "unavailable"]`. An
+  `unavailable` verdict discharges a criterion only when its `accepts` names
+  it, so an accepted gap no longer deadlocks the verification walk. Criteria
+  without `accepts` still require `proven`.
+- A `change_request` that names a criterion puts that criterion in the blast
+  radius. It was silently ignored before.
+- `executor schema <kind>` prints the exact shape a payload kind must satisfy,
+  so a payload author reads the contract instead of discovering it one
+  rejection at a time.
+- A human may close a dispatch that cannot be answered honestly:
+  `{"kind": "abandon", "dispatch_id": …, "reason": …}` through
+  `executor decide`. The reason is mandatory, the close is journaled, and it
+  never consumes retry budget — a decision is not a worker failure. The
+  engine's own timeout abandons still count.
+- Dispatch prompts now carry the liveness contract: how long the deadline is,
+  and that a worker on a long compile or test run proves it is alive with a
+  `heartbeat` payload. Heartbeats may name any dispatchable entity — a task,
+  an evidence criterion, or an artifact target; before, only task ids passed
+  validation, so evidence workers could not heartbeat at all.
+
+### Fixed
+
+- Evidence attempts count per resume epoch. A human `resume` after
+  `max_evidence_tries` grants a fresh budget instead of re-escalating on the
+  next poll.
+- An open evidence dispatch no longer holds back later criteria in the
+  verification walk. The walk dispatches them and re-emits the held one last.
+- A change's absorption echo applies only while the change is open, and only
+  to artifact kinds whose schema declares the changed ids. Repairs of kinds
+  without requirement or constraint arrays are no longer uncompletable.
+- A change lane no longer deadlocks past `execution`. The impl/review cycle
+  is offline there, so radius tasks count as satisfied where they stand and
+  re-proof is the criteria radius's job; before, any mid-verification change
+  whose radius touched tasks could never close.
+
 ## [2.2.1] — 2026-11-16
 
 ### Fixed
