@@ -1,0 +1,20 @@
+{
+  "name": "executor-plugins",
+  "interface": {
+    "displayName": "Executor Plugins"
+  },
+  "plugins": [
+    {
+      "name": "executor",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

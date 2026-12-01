@@ -94,6 +94,8 @@ jobs:
         # payload-writing prompt states the refusal contract, and that no
         # ID example or JSON skeleton teaches something the engine rejects.
         run: python scripts/validate_skills.py
+      - name: Plugin manifests share one skill tree and version
+        run: python scripts/validate_plugins.py
       - name: The bundled engine matches the engine source
         # Users install the skill, and the skill carries the engine. The
         # bundle is generated, so a change to engine/executor/ that misses

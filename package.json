@@ -1,0 +1,20 @@
+{
+  "name": "@atri10/executor",
+  "version": "2.3.1",
+  "description": "Initiative-scoped workflow engine and skill library for coding agents.",
+  "private": true,
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "workflow",
+    "agent",
+    "initiative",
+    "planning",
+    "skills"
+  ],
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  }
+}
