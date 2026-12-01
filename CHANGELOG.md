@@ -7,6 +7,14 @@ project is tagged; between releases, entries are dated and `main` moves.
 
 ## [Unreleased]
 
+## [2.3.1] — 2026-12-01
+
+### Added
+
+- Native packaging for Codex, Antigravity, Devin, OpenCode, and Pi. All five
+  point at the same 13 skills and the bundled engine; no skill tree is
+  duplicated. A shared validator keeps plugin names and versions aligned.
+
 ## [2.3.0] — 2026-12-01
 
 ### Added

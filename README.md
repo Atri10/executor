@@ -53,46 +53,72 @@ and nothing depends on remembering where the run was.
 
 ## Install
 
-One line, any of 20+ agents (Claude Code, Codex, Cursor, Copilot, Gemini
-CLI, OpenCode, Amp, Goose, and more) — [`skills`](https://github.com/vercel-labs/skills)
-discovers every skill in the repo and wires them into your harness:
+The framework is an [Agent Skill](https://agentskills.io/) bundle: 13 skills
+under `skills/`, with the Python engine shipped inside the `executor` skill at
+`skills/executor/scripts/lib/executor/`. Python 3.11+ is the only requirement;
+the engine is standard library only. The launcher resolves the engine relative
+to itself, so no `pip`, virtualenv, `PYTHONPATH`, or command on `PATH` is
+needed:
+
+```bash
+python3 ~/.agents/skills/executor/scripts/executor --version   # 2.3.1
+```
+
+### Codex and OpenCode
+
+Both harnesses support the `npx skills` installer:
 
 ```bash
 npx skills add Atri10/executor
 ```
 
-**The engine ships inside the `executor` skill**, at
-`skills/executor/scripts/lib/executor/`, with a launcher beside it. An
-install therefore needs no `pip`, no virtualenv, no `PYTHONPATH`, and no
-command on `PATH`: the launcher resolves its engine relative to itself, so
-it works from any project directory. Python 3.11+ is the only requirement,
-and the engine is standard library only.
+Skills land in `$HOME/.agents/skills` (user scope) or `$CWD/.agents/skills`
+(repo scope). OpenCode discovers those paths natively; in Codex CLI, run
+`/skills` or type `$` to mention a skill. `executor` routes by description.
+
+The repo is also an Agent Plugins package (root `plugin.json`) with a local
+marketplace at `.agents/plugins/marketplace.json`:
 
 ```bash
-python3 ~/.agents/skills/executor/scripts/executor --version
+codex plugin marketplace add Atri10/executor
 ```
 
-`~/.agents/skills/` is where `npx skills add` puts a globally installed
-skill; use `./.agents/skills/` for a project-local install, or your
-harness's own skills directory if it keeps one. Throughout this README and
-every skill, `executor <verb>` means that launcher.
+Open the Plugins Directory to install `executor` from the `executor-plugins`
+marketplace.
 
-Or clone and copy `skills/` into whatever directory your agent loads from:
+### Antigravity
 
 ```bash
-git clone git@github.com:Atri10/executor.git
+agy plugin install https://github.com/Atri10/executor
+```
+
+The manifest is `.antigravity-plugin/plugin.json`; Antigravity loads the shared
+`skills/` directory. The root `plugin.json` is intentionally shadowed there.
+
+### Devin
+
+```bash
+devin plugins install Atri10/executor
+```
+
+Devin reads `.devin-plugin/plugin.json` and loads the same `skills/` tree.
+
+### Pi
+
+```bash
+pi install git:github.com/Atri10/executor@v2.3.1
+```
+
+`package.json` declares `pi.skills: ["./skills"]`; force a skill with
+`/skill:executor`.
+
+### Manual install for any harness
+
+```bash
+git clone --branch v2.3.1 https://github.com/Atri10/executor.git
 cp -R executor/skills/* <your-agents-skills-dir>/
+python3 <your-agents-skills-dir>/executor/scripts/executor --version
 ```
-
-Pin to a release tag instead of `main` for stability:
-
-```bash
-git clone --branch v2.2.1 git@github.com:Atri10/executor.git
-```
-
-There are no dependencies to install: the engine is the standard library,
-and its own test suite needs nothing but Python (plus `coverage` if you
-want the branch report — `pip install -r requirements-dev.txt`).
 
 ### Claude Code plugin
 
@@ -145,7 +171,7 @@ Install The Executor skill library for me:
    The engine ships inside skills/executor/scripts/lib/, so copy the whole
    directory — do not copy only the .md files.
 4. Verify: run python3 <skills-dir>/executor/scripts/executor --version
-   (prints 2.2.1), then python3 <skills-dir>/executor/scripts/executor
+   (prints 2.3.1), then python3 <skills-dir>/executor/scripts/executor
    --help (lists the command surface). Do not set PYTHONPATH and do not
    install a package: the launcher carries its engine. Also confirm every
    copied skills/<name>/ directory contains a SKILL.md — count the
@@ -664,7 +690,7 @@ flowchart TD
     R["repository root"] --> E["engine/ — the engine source, stdlib only"]
     R --> S["skills/ — one directory per skill"]
     R --> SC["scripts/ — run_tests.py, sync_engine.py, mutate.py, validators"]
-    R --> CI[".github/workflows/ — the gates"]
+    R --> P["plugin manifests — plugin.json, .antigravity-plugin/, .devin-plugin/, package.json, .agents/plugins/"]
     R --> DOC["docs/executor/ — the committed record of each initiative"]
     E --> ET["engine/tests/ — the suite"]
     S --> B["executor/scripts/lib/executor/ — the shipped copy"]
@@ -684,6 +710,12 @@ flowchart TD
 | `scripts/validate_skills.py` | the skill contract: registry, references, payload shapes |
 | `scripts/lint-prompt-injection.py` | blocks override directives and concealment in skill text |
 | `docs/executor/` | the committed thinking record: its index is written on every projection and the journal export at handoff (this repo is the tool, not a consumer: `docs/` is ignored here) |
+| `plugin.json` | Agent Plugins manifest for Codex |
+| `.antigravity-plugin/plugin.json` | Antigravity plugin manifest; shadows the root manifest there |
+| `.devin-plugin/plugin.json` | Devin plugin manifest |
+| `package.json` | Pi package manifest; `pi.skills` points at `./skills` |
+| `.agents/plugins/marketplace.json` | Codex local/repo marketplace entry |
+| `.claude-plugin/` | Claude Code plugin and marketplace manifests |
 | `.executor/` | the run store — journal, dispatches, views (git-ignored) |
 
 ## Testing and CI
