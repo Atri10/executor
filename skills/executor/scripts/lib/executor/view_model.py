@@ -366,6 +366,8 @@ def initiative_model(*, init_id: str, title: str, folded: dict, events: list[dic
         "rulings": rulings,
         "changes": changes,
         "artifacts": list(artifacts.values()),
+        "statements": [folded["statements"][k] for k in sorted(folded.get("statements") or {})],
+        "statement_edges": list(folded.get("statement_edges") or []),
         "timeline": _timeline_rows(events),
         "policy": {str(k): v for k, v in sorted((folded.get("policy") or {}).items())},
     }

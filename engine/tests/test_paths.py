@@ -199,7 +199,7 @@ SPEC = {
 
 # Grammar utilities that are not path helpers.
 NOT_HELPERS = {"classify", "dispatch_id", "dispatch_key",
-               "is_dispatch_id", "artifact_pattern"}
+               "is_dispatch_id", "statement_id", "parse_statement_id", "artifact_pattern"}
 
 ID_CASES = {
     "INIT_ID": (P.INIT_ID, ["INIT-0001", "INIT-9999"],

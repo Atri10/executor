@@ -307,6 +307,28 @@ class DocumentRendering(unittest.TestCase):
         for construct in ("#", "-", "|", "```"):
             self.assertIn(construct, md)
 
+    def test_v3_statement_projection_renders_anchor_lead_source_and_refs(self):
+        md = self.doc(sections=[{
+            "id": "s", "title": "Evidence", "lead": "The claim under test.",
+            "statements": [{
+                "id": "F02", "kind": "fact",
+                "text": "The engine validates typed edges.",
+                "source": {"type": "repo", "path": "engine/executor/statements.py",
+                           "commit": "abc1234", "lines": [10, 20],
+                           "symbol": "validate_statement_graph"},
+                "refs": [{"to": "INIT-0001-BRN-01#A01", "rel": "based_on"}],
+            }],
+        }], id="INIT-0001-BRN-01")
+        self.assertIn("## Evidence\nThe claim under test.\n", md)
+        self.assertIn('<a id="INIT-0001-BRN-01#F02"></a>', md)
+        self.assertIn("[`#F02`](#INIT-0001-BRN-01#F02)", md)
+        self.assertIn("**fact** — The engine validates typed edges.", md)
+        self.assertIn("source: [abc1234 engine/executor/statements.py:10"
+                      "#validate_statement_graph]"
+                      "(engine/executor/statements.py:10#validate_statement_graph)", md)
+        self.assertIn("based_on: [`INIT-0001-BRN-01#A01`]"
+                      "(#INIT-0001-BRN-01#A01)", md)
+
 
 if __name__ == "__main__":
     unittest.main()

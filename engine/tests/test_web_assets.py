@@ -47,6 +47,14 @@ class ShippedAssets(unittest.TestCase):
         for key in VENDOR_ORDER:
             vendor_text(key, manifest, vendor)
 
+    def test_the_initiative_page_inlines_every_pinned_runtime(self):
+        assets = page_assets("initiative")
+        vendor = WEB / "vendor"
+        manifest = read_manifest(vendor)
+        for key in VENDOR_ORDER:
+            with self.subTest(library=key):
+                self.assertIn(vendor_text(key, manifest, vendor), assets.script)
+
     def test_both_pages_assemble_from_the_shipped_files(self):
         for page in PAGE_SCRIPTS:
             page_assets(page)
@@ -104,6 +112,12 @@ class TamperedCopy(unittest.TestCase):
         data["files"] = [e for e in data["files"] if e["key"] != "htm"]
         self._write_manifest(data)
         with self.assertRaisesRegex(AssetError, "not in manifest"):
+            page_assets("initiative", web=self.web)
+
+    def test_the_initiative_page_refuses_a_runtime_edited_after_pinning(self):
+        target = self.vendor / "preact" / "preact.umd.js"
+        target.write_bytes(target.read_bytes() + b";")
+        with self.assertRaisesRegex(AssetError, "changed since it was pinned"):
             page_assets("initiative", web=self.web)
 
     def test_an_unknown_page_is_refused(self):

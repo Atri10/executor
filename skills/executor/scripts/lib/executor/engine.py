@@ -42,6 +42,9 @@ from .paths import (ARTIFACT_SEGMENTS, artifact_file, audit_file,
                     verdict_file, autonomy_file)
 from .policy import default_state, effective_policy, normalize_autonomy, policy_sha
 from .schemas import ARTIFACT_KINDS, schema_for, validate
+from .statements import (apply_statements, check_graph_integrity,
+                         extract_statements, statement_blast_radius,
+                         validate_statement, validate_statement_graph)
 from .store import (PHASES, ExecError, Initiative, Rejection, StoreLock,
                     append_event, atomic_write, init_store, json_text,
                     make_event,
@@ -306,6 +309,7 @@ def fold(events: list[dict]) -> dict:
         "dispatches": {}, "answered": {}, "lost": {},
         "needs_ruling": [], "questions": [], "changes": {},
         "halt": None, "done": False, "entities": {}, "edges": [],
+        "statements": {}, "statement_edges": [],
         "resume_epoch": 0,
         "policy": default_state(),
         "seq": len(events),
@@ -428,6 +432,7 @@ def _apply_artifact(s: dict, kind: str, aid: str, d: dict) -> None:
     _node(s, aid, "artifact")
     for c in d.get("cites", []):
         _edge(s, aid, c, "cites")
+    apply_statements(s, aid, d)
     crit = s["critiques"].get(_crit_key(s, aid))
     if crit is not None and crit["status"] == "fail":
         crit["status"] = "repaired"          # a re-drafted artifact is a repair
@@ -510,6 +515,13 @@ def _blast_radius(s: dict, change: dict) -> dict:
     for key in ("requirements", "constraints", "criteria"):
         seeds |= set(change.get(key, []))
     named_art = set(change.get("artifacts", []))
+    stmt_seeds = set(change.get("statements", []))
+    stmt_radius = (statement_blast_radius(s.get("statements") or {},
+                                          s.get("statement_edges") or [],
+                                          stmt_seeds)
+                   if stmt_seeds else None)
+    if stmt_radius:
+        named_art |= set(stmt_radius["artifacts"])
     artifacts: dict[str, str] = {}
     for aid, a in s["artifacts"].items():
         if aid in named_art:
@@ -549,6 +561,16 @@ def _blast_radius(s: dict, change: dict) -> dict:
         for tid, row in s["tasks"].items():
             if row["plan"] in plans:
                 tasks[tid] = "plan"
+    if stmt_radius:
+        for sid in stmt_radius["tasks"]:
+            local = sid.split("#", 1)[1] if "#" in sid else sid
+            plan_prefix = sid.split("#", 1)[0] if "#" in sid else ""
+            full_tid = f"{plan_prefix}-{local}" if plan_prefix else sid
+            if full_tid in s["tasks"]:
+                tasks[full_tid] = "statement"
+        for cid in stmt_radius["criteria"]:
+            local = cid.split("#", 1)[1] if "#" in cid else cid
+            criteria.setdefault(local, "statement")
     for tid in change.get("tasks", []):
         if tid in s["tasks"]:
             tasks[tid] = "named"
@@ -1531,6 +1553,29 @@ def _render_prompt(init: Initiative, s: dict, sl: dict) -> str:
                   *[f"- {f.get('id', '?')} ({f.get('severity', '?')}): "
                     f"{f.get('claim', '')}" for f in ctx["findings"]], ""]
     req = schema_for(sl["schema"]).get("required", [])
+    stmts = s.get("statements") or {}
+    edges = s.get("statement_edges") or []
+    if stmts:
+        from .statements import context_slice
+        focus = []
+        if ctx.get("component"):
+            focus.append(str(ctx["component"]))
+        for x in (t or {}).get("requirements", []) or []:
+            if x in stmts:
+                focus.append(x)
+        for x in (t or {}).get("constraints", []) or []:
+            if x in stmts:
+                focus.append(x)
+        for x in (ctx.get("change_targets") or {}).get("statements", []) or []:
+            if x in stmts:
+                focus.append(x)
+        slice_ = context_slice(stmts, edges, component=str(ctx.get("component") or ""),
+                               seed_ids=focus or None, hops=1)
+        if slice_["statements"]:
+            lines += ["## Statement context",
+                      "Use only this graph slice; cite statement ids verbatim.",
+                      *[f"- `{st['id']}` ({st['kind']}): {st['text']}"
+                        for st in slice_["statements"][:40]], ""]
     lines += ["## Output",
               f"Emit only JSON for `kind: {sl['schema']}`. Required keys: "
               + ", ".join(f"`{k}`" for k in req)
@@ -1713,9 +1758,9 @@ def _check_free(init: Initiative, s: dict, p: dict) -> str:
         _check_merge(init, s, p)
         return p["plan"]
     if k == "change_request":
-        known = _known_ids(s)
+        known = _known_ids(s) | set((s.get("statements") or {}).keys())
         for key in ("requirements", "constraints", "criteria", "artifacts",
-                    "tasks"):
+                    "tasks", "statements"):
             for x in p["change"].get(key, []):
                 if x not in known:
                     raise Rejection("dangling_ref", f"$.change.{key}",
@@ -2101,21 +2146,61 @@ def _render_doc(p: dict) -> str:
         out += [f"**{c['id']}** {c['constraint']}  ",
                 f"*observable:* {c.get('observable', '')}  ", ""]
     for sec in p.get("sections", []):
-        out += _render_section(sec)
+        out += _render_section(sec, p["id"])
     for c in p.get("criteria", []):
         out += [f"### {c['id']}", f"{c['criterion']}  ",
                 f"*procedure:* {c['procedure']}  ", ""]
     return "\n".join(out) + "\n"
 
 
-def _render_section(sec: dict) -> list[str]:
+def _source_anchor(source: dict) -> str:
+    """A statement's evidence as one stable markdown link target."""
+    stype = source["type"]
+    if stype == "repo":
+        loc = source["path"]
+        if source.get("lines"):
+            loc += f":{source['lines'][0]}"
+        if source.get("symbol"):
+            loc += f"#{source['symbol']}"
+        label = f"{source.get('commit', 'HEAD')} {loc}"
+    elif stype == "command":
+        loc = source["cmd"]
+        label = f"command {loc}"
+    elif stype == "doc":
+        loc = source.get("ref") or source.get("url", "")
+        label = f"doc {loc}"
+    else:
+        loc = source.get("ref", "")
+        label = f"ruling {loc}"
+    return f" [{label}]({loc})"
+
+
+def _statement_line(st: dict, aid: str) -> list[str]:
+    from .paths import statement_id
+    sid = statement_id(aid, st["id"])
+    out = [f"- <a id=\"{sid}\"></a>[`#{st['id']}`](#{sid}) "
+           f"**{st['kind']}** — {st['text']}"]
+    if st.get("source"):
+        out.append(f"  source:{_source_anchor(st['source'])}")
+    for ref in st.get("refs") or []:
+        out.append(f"  {ref['rel']}: [`{ref['to']}`](#{ref['to']})")
+    return out
+
+
+def _render_section(sec: dict, aid: str = "") -> list[str]:
     out = [f"## {sec['title']}"]
+    if sec.get("lead"):
+        out += [sec["lead"], ""]
     if sec.get("prose"):
         out += [sec["prose"], ""]
     else:
         out.append("")
     out += [f"- {b}" for b in sec.get("bullets", [])]
     if sec.get("bullets"):
+        out.append("")
+    for st in sec.get("statements", []):
+        out += _statement_line(st, aid)
+    if sec.get("statements"):
         out.append("")
     for t in sec.get("tables", []):
         if t.get("caption"):
@@ -2160,7 +2245,7 @@ def create_initiative(root: Path, title: str) -> Initiative:
 
 # ------------------------------------------------------------ check
 
-def check(init: Initiative, now: float | None = None) -> dict:
+def check(init: Initiative, now: float | None = None, *, verify_facts: bool = False) -> dict:
     """Read-only audit. Writes nothing, so it is safe at any time. A stale fold
     cache is reported; the next write refreshes it."""
     with _exclusive(init.idir):
@@ -2222,6 +2307,12 @@ def check(init: Initiative, now: float | None = None) -> dict:
         problems += _layout_problems(init)
         problems += _projection_problems(init, s)
         problems += _missing_problems(init, s)
+        if verify_facts:
+            for f in check_graph_integrity(s.get("statements") or {},
+                                           s.get("statement_edges") or [],
+                                           repo_root=init.root,
+                                           verify_facts=True):
+                problems.append(f"statement {f['code']} ({f['id']}): {f['detail']}")
         return _report(init, events, chain, problems,
                        [sl["dispatch_id"] for sl in open_])
 
