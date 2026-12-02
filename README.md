@@ -61,7 +61,7 @@ to itself, so no `pip`, virtualenv, `PYTHONPATH`, or command on `PATH` is
 needed:
 
 ```bash
-python3 ~/.agents/skills/executor/scripts/executor --version   # 2.3.1
+python3 ~/.agents/skills/executor/scripts/executor --version   # 3.0.0
 ```
 
 ### Codex and OpenCode
@@ -106,7 +106,7 @@ Devin reads `.devin-plugin/plugin.json` and loads the same `skills/` tree.
 ### Pi
 
 ```bash
-pi install git:github.com/Atri10/executor@v2.3.1
+pi install git:github.com/Atri10/executor@v3.0.0
 ```
 
 `package.json` declares `pi.skills: ["./skills"]`; force a skill with
@@ -115,7 +115,7 @@ pi install git:github.com/Atri10/executor@v2.3.1
 ### Manual install for any harness
 
 ```bash
-git clone --branch v2.3.1 https://github.com/Atri10/executor.git
+git clone --branch v3.0.0 https://github.com/Atri10/executor.git
 cp -R executor/skills/* <your-agents-skills-dir>/
 python3 <your-agents-skills-dir>/executor/scripts/executor --version
 ```
@@ -171,7 +171,7 @@ Install The Executor skill library for me:
    The engine ships inside skills/executor/scripts/lib/, so copy the whole
    directory — do not copy only the .md files.
 4. Verify: run python3 <skills-dir>/executor/scripts/executor --version
-   (prints 2.3.1), then python3 <skills-dir>/executor/scripts/executor
+   (prints 3.0.0), then python3 <skills-dir>/executor/scripts/executor
    --help (lists the command surface). Do not set PYTHONPATH and do not
    install a package: the launcher carries its engine. Also confirm every
    copied skills/<name>/ directory contains a SKILL.md — count the
@@ -553,7 +553,7 @@ executor ingest <path.json|-> [INIT]        a worker payload: validate → fold 
 executor decide <path.json|-> [INIT]        a human decision: gate_decision, ruling, resume, halt
 executor change <path.json|-> [INIT]        a mid-run change request; --list reads them
 executor status [INIT]                     the gate card
-executor check [INIT] [--secrets]           chain, dangling edges, liveness, layout; or scan
+executor check [INIT] [--secrets|--verify-facts] chain, edges, liveness, layout, graph integrity; or scan
 executor doctor [INIT]                     check + open dispatches + policy in force
 executor graph [INIT] [--format json|mermaid]
 executor views [INIT] [--all]              the HTML explorer, one page per initiative, plus the parent index
