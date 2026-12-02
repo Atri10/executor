@@ -40,9 +40,12 @@ Subagent (general-purpose):
     validates and folds. Write it to `respond_to` exactly:
 
     ```json
-    {"kind": "[ARTIFACT_KIND]", "v": "v1", "dispatch_id": "[D<NNNNN>]",
+    {"kind": "[ARTIFACT_KIND]", "v": "v3", "dispatch_id": "[D<NNNNN>]",
      "id": "[INIT-NNNN-<KIND>-NN]", "title": "…", "summary": "…",
-     "sections": [{"id": "…", "title": "…", "prose": "…",
+     "sections": [{"id": "…", "title": "…", "lead": "…", "prose": "…",
+                   "statements": [{"id": "F01", "kind": "fact", "text": "…",
+                     "source": {"type": "repo", "path": "…", "commit": "…"},
+                     "refs": [{"to": "INIT-NNNN-XXX-NN#A01", "rel": "based_on"}]}],
                    "bullets": ["…"], "tables": [{"caption": "…",
                      "columns": ["…"], "rows": [["…"]]}],
                    "code": [{"lang": "…", "source": "…"}]}]}
@@ -52,11 +55,18 @@ Subagent (general-purpose):
     the specification, each with its own `id` so a reviewer cites
     `[INIT-NNNN-<KIND>-NN] §S3`, not a page number. Add `cites`,
     `requirements` (`R<n>` rows), `constraints` (`C<n>` rows), and `risks`
-    where the specification asks for them.
+    where the specification asks for them. Prefer `statements` for every
+    substantive fact, assumption, argument, decision, requirement,
+    constraint, risk, criterion, or task. Every `fact` needs a concrete
+    `source`; every `assumption` needs `verify_by`; every `argument` and
+    `decision` needs at least one typed `ref`.
 
-    **A section is data, not markdown.** Four shapes carry content:
-    `prose` for paragraphs, `bullets` for lists, `tables` for grids
+    **A section is data, not markdown.** Five shapes carry content:
+    `lead` for a one-paragraph section summary, `prose` for paragraphs,
+    `bullets` for lists, `tables` for grids
     (`columns` plus `rows`, one cell per column), and `code` for samples.
+    `statements` carry the atomic statement graph; each statement is data
+    with a canonical local id, kind, text, optional source, and typed refs.
     The engine renders the `.md` a reader sees, deterministically, from
     these fields — so a pipe table, a code fence, or a heading inside
     any string is rejected as `notMatch`, and a table row whose cell
