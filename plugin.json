@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "executor",
-  "version": "2.3.1",
+  "version": "3.0.0",
   "description": "Initiative-scoped workflow engine and skill library for coding agents: journaled state, typed engine actions, enforced git discipline, and 13 phase skills from discovery through handoff.",
   "author": {
     "name": "Atri10",

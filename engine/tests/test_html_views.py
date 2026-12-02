@@ -47,6 +47,23 @@ def _model(title: str = "Demo") -> dict:
         home="", parent_href="../../views/index.html")
 
 
+def _statement(local: str, kind: str, artifact: str, section: str, text: str,
+               refs: list[dict] | None = None) -> dict:
+    return {"id": f"{artifact}#{local}", "local_id": local, "artifact": artifact, "section": section,
+            "kind": kind, "text": text, "status": "active", "refs": refs or [], "source": None,
+            "scope": {}, "meta": {}}
+
+
+def _statement_model(statements: list[dict], edges: list[dict]) -> dict:
+    folded = _folded()
+    folded["statements"] = {s["id"]: s for s in statements}
+    folded["statement_edges"] = edges
+    return initiative_model(
+        init_id="INIT-1", title="Demo", folded=folded, events=[], criteria=[],
+        store=store_info({"engine_version": __version__, "store_version": "v2"}),
+        home="", parent_href="../../views/index.html")
+
+
 def _digest(text: str) -> str:
     return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode("ascii") + "'"
 
@@ -103,6 +120,13 @@ class Offline(unittest.TestCase):
         self.assertIsNone(re.search(r"url\(\s*[\"']?https?:", page))
         self.assertNotIn("@import", page)
 
+    def test_protocol_relative_and_other_fetching_attributes_are_refused_outside_the_island(self):
+        brief = _statement("F01", "fact", "INIT-1-BRN-01", "context", "Tenants share one pool.")
+        page = render_initiative_page(_statement_model([brief], []))
+        markup = re.sub(r'<script type="application/json" id="executor-model">.*?</script>', "", page,
+                        flags=re.DOTALL)
+        self.assertIsNone(re.search(r"""(src|href|srcset|action|poster)\s*=\s*["']?\s*(https?:)?//""", markup))
+
 
 class Island(unittest.TestCase):
     def test_a_hostile_title_cannot_close_the_data_tag_or_add_markup(self):
@@ -125,6 +149,27 @@ class Island(unittest.TestCase):
         with mock.patch("executor.html_views.page_assets", return_value=leaky):
             with self.assertRaisesRegex(ValueError, "close their own tag"):
                 render_initiative_page(_model())
+
+
+class StatementGraph(unittest.TestCase):
+    def setUp(self):
+        self.brief = _statement("F01", "fact", "INIT-1-BRN-01", "context", "Tenants share one pool.")
+        self.design = _statement("D01", "decision", "INIT-1-ARCH-01", "decisions", "One cell per tenant.",
+                                 [{"to": self.brief["id"], "rel": "based_on"}])
+        self.edges = [{"from": self.design["id"], "to": self.brief["id"], "rel": "based_on"}]
+
+    def test_the_island_carries_every_statement_and_edge_the_fold_produced(self):
+        embedded = _embedded(render_initiative_page(_statement_model([self.brief, self.design], self.edges)))
+        self.assertEqual(sorted(s["id"] for s in embedded["statements"]),
+                         sorted([self.brief["id"], self.design["id"]]))
+        self.assertEqual(embedded["statement_edges"], self.edges)
+
+    def test_a_statement_text_that_would_close_the_island_cannot_escape(self):
+        hostile = _statement("F02", "fact", "INIT-1-BRN-01", "context", "</script><img src=x onerror=alert(1)>")
+        page = render_initiative_page(_statement_model([hostile], []))
+        self.assertEqual(page.count("</script>"), 2)
+        self.assertNotIn("<img src=x", page)
+        self.assertEqual(_embedded(page)["statements"][0]["text"], hostile["text"])
 
 
 class Determinism(unittest.TestCase):

@@ -541,6 +541,7 @@ Read the contract references before writing anything into either store:
 - [references/branches.md](references/branches.md) — the branch model: naming, fork rules, merge gates, edge cases
 - [references/frontmatter.md](references/frontmatter.md) — the payload identity contract
 - [references/indexes.md](references/indexes.md) — index formats and maintenance
+- [references/statements.md](references/statements.md) — atomic statement ids, sources, typed refs, integrity checks, and context slices
 - [references/safety.md](references/safety.md) — secret hygiene, required because `.executor/` may be committed
 
 ## Decisions: rule, ask, or stop

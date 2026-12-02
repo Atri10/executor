@@ -5,6 +5,17 @@ description: Use when execution and review are finished and completion is about 
 
 # Executor — Verification
 
+
+## Atomic statements (v3)
+
+When an author dispatch writes an artifact payload, substantive facts,
+assumptions, arguments, decisions, requirements, constraints, risks, criteria,
+and tasks go in `sections[].statements`, not only in `prose`. Give each one a
+local id with the right kind prefix (`F`, `A`, `G`, `D`, `R`, `C`, `K`, `V`,
+`T`). Every fact needs a concrete `source` (repo, command, doc, or ruling);
+every assumption needs `verify_by`; arguments and decisions need at least one
+typed `ref`. Use `sections[].lead` for a short section summary. Dispatch briefs
+carry a `## Statement context` slice: cite those statement ids verbatim.
 The phase that converts claims into evidence. Everything before this produced
 intent (charter, spec, plan) or activity (commits, reports, verdicts). None of
 that is proof that the software works. This phase produces proof, or names

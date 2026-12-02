@@ -5,7 +5,35 @@ All notable changes to The Executor are documented here. The format follows
 project is tagged; between releases, entries are dated and `main` moves.
 
 
-## [Unreleased]
+## [3.0.0] — 2026-12-02
+
+### Added
+
+- Atomic Statement Graph: every substantive fact, assumption, argument,
+  decision, requirement, constraint, risk, criterion, and task can carry a
+  canonical `ID#LOCAL-ID`, typed cross-document refs, verifiable sources,
+  redraft-safe supersession, exact blast radius, repo-drift checks, and
+  bounded context slices for dispatch prompts.
+- `sections[].lead` and Markdown projections with `[#ID]` anchors, source
+  links, and typed citation links.
+- `executor check --verify-facts` runs graph integrity checks: repo source
+  drift, unverified assumptions, unresolved contradictions, and unverified
+  requirements. It is mutually exclusive with `--secrets`.
+- Offline statement-graph explorer: River, Lineage Tree, and Constellation
+  views with draggable cards, a minimap, blast-radius simulation, a Living
+  Docs reader with `#ID` gutter, numbered citations, and hover or focus
+  popovers, a coverage matrix, and a read-only checks view. Built only from
+  vendored libraries.
+
+### Changed
+
+- Author prompts and phase skills require structured statements with sources
+  and typed refs; dispatch briefs carry a bounded `## Statement context` slice.
+- Statement validation now also applies to statements projected from legacy
+  requirements, constraints, criteria, and plan tasks. A 2.x initiative that
+  omits a field its statement kind requires (for example `observable` or
+  `priority`) can newly fail `executor check`. All new schema fields are
+  optional.
 
 ## [2.3.1] — 2026-12-01
 

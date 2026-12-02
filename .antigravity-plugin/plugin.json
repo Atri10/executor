@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "executor",
   "displayName": "Executor",
-  "version": "2.3.1",
+  "version": "3.0.0",
   "description": "Journaled, phase-gated workflow engine: 13 skills covering discovery, architecture, specification, planning, execution, review, verification, and handoff.",
   "suggestedPrompts": [
     "Start an initiative with the executor workflow",

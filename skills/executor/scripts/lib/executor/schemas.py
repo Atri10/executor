@@ -14,8 +14,9 @@ from __future__ import annotations
 
 import re
 
-from .paths import (ARTIFACT_ID, CHANGE_ID, DISPATCH_ID, PLAN_ID, TASK_ID,
-                    artifact_pattern)
+from .paths import (ARTIFACT_ID, CHANGE_ID, DISPATCH_ID, PLAN_ID,
+                    STATEMENT_LOCAL_ID, STATEMENT_PREFIXES, STATEMENT_REF_ID,
+                    TASK_ID, artifact_pattern)
 from .store import PHASES, Rejection
 
 # Inner ids an artifact declares. They are citable (audit D06, D15).
@@ -222,7 +223,7 @@ def _section_has_content(obj: dict, field: str) -> None:
     """A section with no shape is a heading promising text that is not
     there: prose, bullets, tables, or code — at least one, or it is a
     title with nothing under it."""
-    if not any(obj.get(k) for k in ("prose", "bullets", "tables", "code")):
+    if not any(obj.get(k) for k in ("prose", "bullets", "tables", "code", "statements")):
         raise Rejection("empty_section", field,
                         "prose, bullets, tables, or code", "none present")
 
@@ -274,13 +275,71 @@ CODE = _obj({
 # and code blocks are four shapes, each with a typed home, so the renderer
 # never guesses. At least one shape must be present — an empty section is a
 # heading in the store promising text that is not there.
+STATEMENT_KINDS = tuple(STATEMENT_PREFIXES.keys())
+STATEMENT_STATUSES = ("active", "unverified", "verified", "stale",
+                      "superseded", "retracted", "proven", "unanswered",
+                      "complete", "in_progress", "pending")
+SOURCE_TYPES = ("repo", "command", "doc", "ruling")
+REL_KINDS = (
+    "based_on", "supports", "assumes", "contradicts", "resolves",
+    "satisfies", "implements", "verifies", "supersedes",
+)
+
+STATEMENT_REF = _obj({
+    "to": _str(pattern=STATEMENT_REF_ID),
+    "rel": _enum(*REL_KINDS),
+}, req=["to", "rel"])
+
+STATEMENT_SOURCE = _obj({
+    "type": _enum(*SOURCE_TYPES),
+    "path": _str(minLength=1),
+    "symbol": _str(minLength=1),
+    "lines": _arr(_int(minimum=1), minItems=1),
+    "commit": _str(minLength=4),
+    "cmd": _str(minLength=1),
+    "observed": _str(minLength=1),
+    "ref": _str(minLength=1),
+    "url": _str(minLength=1),
+    "retrieved_at": _str(minLength=1),
+    "excerpt_sha256": _str(minLength=8),
+}, req=["type"])
+
+STATEMENT_SCOPE = _obj({
+    "component": _str(minLength=1),
+    "file": _str(minLength=1),
+    "symbol": _str(minLength=1),
+    "tags": _arr(_str(minLength=1)),
+}, req=[])
+
+STATEMENT = _obj({
+    "id": _str(pattern=STATEMENT_LOCAL_ID),
+    "kind": _enum(*STATEMENT_KINDS),
+    "text": _prose(minLength=1, maxLength=1200),
+    "status": _enum(*STATEMENT_STATUSES),
+    "refs": _arr(STATEMENT_REF),
+    "source": STATEMENT_SOURCE,
+    "scope": STATEMENT_SCOPE,
+    "verify_by": _str(minLength=1),
+    "priority": _enum("must", "should", "may"),
+    "observable": _prose(minLength=1),
+    "enforced_by": _enum("schema", "test", "lint", "policy", "review"),
+    "cost_if_wrong": _prose(minLength=1),
+    "likelihood": _enum("high", "medium", "low"),
+    "impact": _enum("high", "medium", "low"),
+    "mitigation": _prose(nullable=True),
+    "procedure": _prose(minLength=1),
+    "accepts": _arr(_enum("proven", "unavailable"), minItems=1),
+}, req=["id", "kind", "text"])
+
 SECTION = _obj({
     "id": _str(minLength=1),
     "title": _str(minLength=1),
+    "lead": _prose(minLength=1, maxLength=600),
     "prose": _prose(minLength=1, maxLength=12000),
     "bullets": _bullet_list(minLength=1),
     "tables": _arr(TABLE, minItems=1),
     "code": _arr(CODE, minItems=1),
+    "statements": _arr(STATEMENT, minItems=1),
 }, req=["id", "title"], shape="section")
 
 REQUIREMENT = _obj({
@@ -501,6 +560,7 @@ CHANGE_REQUEST = _obj({
         "criteria": _arr(_str(pattern=CRITERION_ID)),
         "artifacts": _arr(_str(pattern=ARTIFACT_OR_PLAN)),
         "tasks": _arr(_str(pattern=TASK_ID)),
+        "statements": _arr(_str(pattern=STATEMENT_REF_ID)),
     }, req=[]),
     "note": _prose(),
 }, req=["kind", "v", "title", "requested_by", "why", "change"])

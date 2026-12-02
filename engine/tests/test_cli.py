@@ -317,6 +317,19 @@ class Checks(CliCase):
         self.assertEqual(code, 1)
         self.assertTrue(any("non-canonical" in p for p in json.loads(out)["problems"]))
 
+    def test_check_forwards_verify_facts(self):
+        with mock.patch.object(cli, "check", return_value={"chain": "ok", "problems": []}) as patched:
+            code, out, _ = self.cli("check", "--verify-facts")
+        self.assertEqual(code, 0)
+        patched.assert_called_once()
+        self.assertTrue(patched.call_args.kwargs["verify_facts"])
+        self.assertEqual(json.loads(out)["chain"], "ok")
+
+    def test_check_refuses_secrets_and_verify_facts_together(self):
+        code, _, err = self.cli("check", "--secrets", "--verify-facts")
+        self.assertEqual(code, 2)
+        self.assertIn("usage", err)
+
     def test_doctor_reports_the_policy_in_force_and_open_dispatches(self):
         self.live.run(lambda a: a["action"] == "DISPATCH" and a["role"] == "author")
         code, out, _ = self.cli("doctor")

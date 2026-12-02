@@ -104,6 +104,29 @@ DISPATCH_ID = r"D\d{5,}"
 ROUND_ID = r"R\d{2}"
 CHANGE_ID = r"CR-\d{4}"
 
+# v3 atomic statement identifiers: typed local prefix inside an artifact,
+# qualified globally as `<ARTIFACT-ID>#<LOCAL-ID>` (e.g. INIT-0001-BRN-01#F02).
+STATEMENT_PREFIXES = {
+    "fact": "F", "assumption": "A", "argument": "G", "decision": "D",
+    "requirement": "R", "constraint": "C", "risk": "K", "criterion": "V",
+    "task": "T",
+}
+STATEMENT_LOCAL_ID = r"[FAGDRCKVT]\d{2,}"
+STATEMENT_REF_ID = r"(?:" + ARTIFACT_ID + r"|" + PLAN_ID + r")#" + STATEMENT_LOCAL_ID
+
+
+def statement_id(owner_id: str, local_id: str) -> str:
+    """Canonical cross-document statement address: `<OWNER-ID>#<LOCAL-ID>`."""
+    return f"{owner_id}#{local_id}"
+
+
+def parse_statement_id(ref: str) -> tuple[str, str] | None:
+    """Split `<OWNER-ID>#<LOCAL-ID>` if well-formed, else None."""
+    if re.fullmatch(STATEMENT_REF_ID, ref) is None:
+        return None
+    owner, local = ref.split("#", 1)
+    return owner, local
+
 
 def dispatch_id(seq: int) -> str:
     """The id of the dispatch recorded by journal event `seq`. Five digits is a

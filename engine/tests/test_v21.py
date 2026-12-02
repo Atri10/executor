@@ -537,3 +537,24 @@ class Prompts(unittest.TestCase):
         self.assertIn("## Liveness", text)
         self.assertIn("kind: heartbeat", text)
         self.assertIn("INIT-0001-SPEC-01", text)
+    def test_a_prompt_carries_a_bounded_statement_context_slice(self):
+        live = Live()
+        self.addCleanup(live.close)
+        s = fold(live.init.events)
+        s["statements"] = {
+            "INIT-0001-RQMT-01#R01": {"id": "INIT-0001-RQMT-01#R01", "kind": "requirement",
+                                      "text": "The explorer runs offline.", "scope": {}, "meta": {}},
+            "INIT-0001-RQMT-01#D02": {"id": "INIT-0001-RQMT-01#D02", "kind": "decision",
+                                      "text": "Use vendored d3.", "scope": {}, "meta": {}},
+            "INIT-0001-RQMT-01#F99": {"id": "INIT-0001-RQMT-01#F99", "kind": "fact",
+                                      "text": "Unrelated fact.", "scope": {}, "meta": {}},
+        }
+        s["statement_edges"] = [{"from": "INIT-0001-RQMT-01#D02",
+                                 "to": "INIT-0001-RQMT-01#R01", "rel": "based_on"}]
+        text = E._render_prompt(live.init, s, self.slot(
+            change_targets={"statements": ["INIT-0001-RQMT-01#R01"]}))
+        self.assertIn("## Statement context", text)
+        self.assertIn("`INIT-0001-RQMT-01#R01` (requirement)", text)
+        self.assertIn("Use vendored d3.", text)
+        self.assertNotIn("Unrelated fact.", text)
+

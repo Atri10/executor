@@ -69,6 +69,18 @@ means something the protocol forbids.
 | `dependency_not_contained` | `$.plan` | The dispatch base lacks the reported head of a task this one depends on | Merging the dependency into the plan branch, then dispatching again |
 | `integration_incomplete` | `$.phase` | Handoff was approved while a plan was unmerged or missing from `initiative/<INIT-ID>` | Merging every plan into the initiative branch before handoff |
 | `change_not_applied` | `$.constraints`, `$.requirements` | A redraft dispatched to absorb a change does not carry an id the change names | Carrying every changed id in the redraft, or withdrawing the change |
+| `missing_source_field` | `$.sections[].statements[].source` | A source object lacks a field its type requires (`path`/`commit`, `cmd`/`observed`, `ref`/`url`, or a ruling `ref`) | Supplying every field that source type requires |
+| `invalid_lines` | `$.sections[].statements[].source.lines` | A repo source's line range is not `[start, end]` with `end >= start` | Giving a valid ordered two-element line range |
+| `prefix_mismatch` | `$.sections[].statements[].id` | A statement's local ID prefix does not match its kind (`F` for fact, `A` for assumption, and so on) | Renaming the local ID to the prefix the kind requires |
+| `missing_source` | `$.sections[].statements[].source` | A `fact` statement carries no verifiable source | Adding a `repo`, `command`, `doc`, or `ruling` source, or using `assumption` if it is unverified |
+| `missing_verify_by` | `$.sections[].statements[].verify_by` | An `assumption` does not say when or how it will be verified | Naming a phase or criterion id in `verify_by` |
+| `floating_argument` | `$.sections[].statements[].refs` | An `argument` cites no other statement | Adding at least one typed `ref` to a fact, assumption, claim, or decision |
+| `floating_decision` | `$.sections[].statements[].refs` | A `decision` cites no other statement | Adding at least one typed `ref` explaining what the decision is based on |
+| `missing_verifies_ref` | `$.sections[].statements[].refs` | A `criterion` has no `verifies` edge to a requirement, constraint, assumption, or risk | Adding a typed `ref` with `rel: "verifies"` |
+| `self_ref` | `$.sections[].statements[].refs[]` | A statement references its own ID | Referencing another statement |
+| `stale_target` | `$.sections[].statements[].refs[]` | A typed edge cites a statement that is superseded or retracted | Citing the active replacement statement |
+| `edge_type_mismatch` | `$.sections[].statements[].refs[]` | The edge relation is not permitted from the source kind to the target kind, or `supersedes` names a different kind | Using a relation allowed by the edge matrix, or a same-kind `supersedes` target |
+| `cycle` | `$.statements[]` | `based_on` or `supersedes` edges form a cycle | Removing the back edge so dependencies and supersession stay acyclic |
 
 ## Journal and store — `store.py`
 

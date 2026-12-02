@@ -9,7 +9,7 @@
     executor decide <path|-> [INIT]            a human decision: gate_decision, ruling, resume, abandon
     executor change <path|-> [INIT]            a mid-run change request; --list reads them
     executor status [INIT]                     gate card
-    executor check [INIT] [--secrets]          chain, edges, liveness, layout; or scan for secrets
+    executor check [INIT] [--secrets] [--verify-facts]  chain, edges, liveness, layout, graph integrity; or scan for secrets
     executor doctor [INIT]                     check + open dispatches + policy in force
     executor graph [INIT] [--format json|mermaid]
     executor schema <kind>                   the exact payload shape a kind must satisfy
@@ -144,16 +144,20 @@ def cmd_status(args: list[str]) -> int:
 
 
 def cmd_check(args: list[str]) -> int:
-    rest = [a for a in args if a != "--secrets"]
-    secrets = len(rest) != len(args)
+    rest = [a for a in args if a not in ("--secrets", "--verify-facts")]
+    secrets = "--secrets" in args
+    verify_facts = "--verify-facts" in args
+    if secrets and verify_facts:
+        raise ExecError("usage: executor check [--secrets | --verify-facts] [INIT-ID]", "usage")
     init, extra = _target(rest)
     if extra:
-        raise ExecError("usage: executor check [--secrets] [INIT-ID]", "usage")
+        raise ExecError(
+            "usage: executor check [--secrets | --verify-facts] [INIT-ID]", "usage")
     if secrets:
         res = scan_secrets(init)
         _emit(res)
         return 0 if not res["findings"] else 1
-    res = check(init)
+    res = check(init, verify_facts=verify_facts)
     _emit(res)
     return 0 if res["chain"] == "ok" and not res["problems"] else 1
 
