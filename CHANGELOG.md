@@ -21,8 +21,9 @@ project is tagged; between releases, entries are dated and `main` moves.
   requirements. It is mutually exclusive with `--secrets`.
 - Offline statement-graph explorer: River, Lineage Tree, and Constellation
   views with draggable cards, a minimap, blast-radius simulation, a Living
-  Docs reader with `#ID` gutter and numbered citations, a coverage matrix,
-  and a read-only checks view. Built only from vendored libraries.
+  Docs reader with `#ID` gutter, numbered citations, and hover or focus
+  popovers, a coverage matrix, and a read-only checks view. Built only from
+  vendored libraries.
 
 ### Changed
 

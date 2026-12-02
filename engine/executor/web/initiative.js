@@ -207,11 +207,6 @@
     return metaOf(s).tone;
   }
 
-  function citationLabel(id) {
-    const s = stmtById.get(id);
-    return s ? `${shortId(id)}: ${truncate(s.text, 90)}` : shortId(id);
-  }
-
   function SourceLine({ s }) {
     const src = s.source;
     if (!src) return null;
@@ -222,14 +217,42 @@
       s.status === "stale" ? html` <strong class="tone-bad">STALE</strong>` : null}</p>`;
   }
 
-  function StatementRefs({ s, ctx, notes }) {
+  // Popover ids come from the citing statement, relation, and target, so each open
+  // popover is unique in the document and aria-describedby can point at it.
+  const citeKey = (s, r) => `${s.id}|${r.rel}|${r.to}`;
+  const citePopId = (key) => `cite-pop-${key.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+
+  // `setCite` enables the popover; without it (the inspector) the citations are plain buttons.
+  function StatementRefs({ s, ctx, notes, cite, setCite }) {
     const refs = s.refs || [];
     if (!refs.length) return null;
-    return html`<ul class="doc-cites" aria-label="Cites">${refs.map((r) => html`<li key=${`${r.rel}:${r.to}`}>
-      <button type="button" class="cite-link" title=${citationLabel(r.to)} onClick=${() => ctx.select(r.to)}>
-        <span class="muted">${labelOf(r.rel)}</span> <span class="mono">${shortId(r.to)}</span>${
-          notes && notes.has(r.to) ? html`<sup class="cite-mark">${notes.get(r.to)}</sup>` : null}
-      </button></li>`)}</ul>`;
+    const hover = Boolean(setCite);
+    return html`<ul class="doc-cites" aria-label="Cites">${refs.map((r) => {
+      const key = citeKey(s, r);
+      const open = hover && cite === key;
+      const target = stmtById.get(r.to);
+      return html`<li key=${key} class="cite-item">
+        <button type="button" class="cite-link" onClick=${() => ctx.select(r.to)}
+          aria-describedby=${open ? citePopId(key) : undefined}
+          onMouseEnter=${hover ? () => setCite(key) : undefined}
+          onMouseLeave=${hover ? (e) => { if (e.currentTarget !== document.activeElement) setCite(""); } : undefined}
+          onFocus=${hover ? () => setCite(key) : undefined}
+          onBlur=${hover ? () => setCite("") : undefined}
+          onKeyDown=${hover ? (e) => {
+            if (e.key === "Escape" && open) {
+              e.stopPropagation();
+              setCite("");
+            }
+          } : undefined}>
+          <span class="muted">${labelOf(r.rel)}</span> <span class="mono">${shortId(r.to)}</span>${
+            notes && notes.has(r.to) ? html`<sup class="cite-mark">${notes.get(r.to)}</sup>` : null}
+        </button>
+        ${open ? html`<div id=${citePopId(key)} role="tooltip" class="cite-pop">
+          <span class="cite-pop-id mono">${shortId(r.to)} · ${target ? metaOf(target).label : "Unknown"}</span>
+          <span class="cite-pop-text">${target ? target.text : "This statement is not in the initiative's graph."}</span>
+        </div>` : null}
+      </li>`;
+    })}</ul>`;
   }
 
   // ------------------------------------------------------------ graph layout
@@ -1072,6 +1095,7 @@
     const docs = M.artifacts.filter((a) => M.statements.some((s) => s.artifact === a.id));
     const focused = stmtById.get(ctx.selectedId);
     const [picked, setPicked] = useState(docs[0] ? docs[0].id : "");
+    const [cite, setCite] = useState("");
     useEffect(() => { if (focused) setPicked(focused.artifact); }, [ctx.selectedId]);
     const doc = docs.find((a) => a.id === picked) || docs[0];
     useEffect(() => {
@@ -1125,7 +1149,7 @@
                 <p class="doc-text">${s.text}</p>
                 <${SourceLine} s=${s} />
                 ${s.observable ? html`<p class="doc-observable"><strong>Observable:</strong> ${s.observable}</p>` : null}
-                <${StatementRefs} s=${s} ctx=${ctx} notes=${notes} />
+                <${StatementRefs} s=${s} ctx=${ctx} notes=${notes} cite=${cite} setCite=${setCite} />
               </div>
             </article>`)}
           </section>`)}
