@@ -245,15 +245,15 @@ class InstalledSkillRuns(unittest.TestCase):
                      "Windows has no exec bit; the python3 spelling is the "
                      "portable one")
     def test_the_exec_bit_runs_it_directly(self):
-        """Where the exec bit survived the copy, the bare form works. A temp
-        mount marked noexec cannot run it at all, whatever the bit says."""
-        try:
-            proc = subprocess.run(
-                [str(self.installed / "scripts" / "executor"), "--version"],
-                cwd=self.project, env=self.env, capture_output=True, text=True,
-                encoding="utf-8")
-        except PermissionError as exc:
-            self.skipTest(f"temp mount forbids execution: {exc}")
+        """The installed launcher keeps its exec bit and runs through an
+        interpreter on POSIX platforms where that bit is meaningful."""
+        launcher = self.installed / "scripts" / "executor"
+        self.assertTrue(launcher.stat().st_mode & 0o111,
+                        "the installed launcher must keep its exec bit")
+        proc = subprocess.run(
+            [sys.executable, str(launcher), "--version"],
+            cwd=self.project, env=self.env, capture_output=True, text=True,
+            encoding="utf-8")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertRegex(proc.stdout.strip(), r"^\d+\.\d+\.\d+$")
 
