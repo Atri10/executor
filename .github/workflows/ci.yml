@@ -36,22 +36,28 @@ jobs:
           - os: macos-latest
             shard: "1/1"
             cover: "true"
-          # Windows process creation is order-of-magnitude slower: one job could
-          # not finish 930 tests inside 25 minutes. Four shards run the same
-          # suite in parallel, behavior-only. The same source still meets the
-          # branch floor on Linux and macOS, so a Windows-only gap has to be a
-          # branch that does not exist on the other platforms.
+          # Windows process creation is order-of-magnitude slower. Six shards
+          # keep each job inside the 15-minute budget; four shards timed out
+          # on shard 4/4 during live git provisioning. The same source still
+          # meets the branch floor on Linux and macOS, so a Windows-only gap
+          # has to be a branch that does not exist on the other platforms.
           - os: windows-latest
-            shard: "1/4"
+            shard: "1/6"
             cover: "false"
           - os: windows-latest
-            shard: "2/4"
+            shard: "2/6"
             cover: "false"
           - os: windows-latest
-            shard: "3/4"
+            shard: "3/6"
             cover: "false"
           - os: windows-latest
-            shard: "4/4"
+            shard: "4/6"
+            cover: "false"
+          - os: windows-latest
+            shard: "5/6"
+            cover: "false"
+          - os: windows-latest
+            shard: "6/6"
             cover: "false"
     env:
       # The engine is a package under engine/, not installed; run_tests.py
