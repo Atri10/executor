@@ -5,6 +5,27 @@ All notable changes to The Executor are documented here. The format follows
 project is tagged; between releases, entries are dated and `main` moves.
 
 
+## [Unreleased]
+
+### Changed
+
+- The project presents itself as an **agent-orchestration framework** — the
+  engine is the runtime, the skills are the policy layer, and each harness
+  manifest is an adapter — instead of a skill library that ships an engine.
+  The README, CONTRIBUTING, skill intro, plugin manifests, and repository
+  description and topics say the same thing. No behavior or payload change.
+
+### Fixed
+
+- `scripts/run_tests.py` holds a `--shard 1/1` run to the 100% branch floor:
+  it is the full suite under another spelling. The CI full-suite jobs pass the
+  shard flag, so since the Windows-shard change the floor had been reported
+  and skipped — the suite was green at 95.07%. The paths it masked are now
+  covered (v3 statement validation and integrity refusals, statement prompt
+  slicing and change radius, the layout-skew refusal, and the plugin manifest
+  validator), and the suite reports 100.00% again.
+
+
 ## [3.0.0] — 2026-12-02
 
 ### Added

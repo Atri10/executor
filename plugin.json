@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "executor",
   "version": "3.0.0",
-  "description": "Initiative-scoped workflow engine and skill library for coding agents: journaled state, typed engine actions, enforced git discipline, and 13 phase skills from discovery through handoff.",
+  "description": "Agent-orchestration framework for coding agents: a journaled, schema-enforced state machine with typed actions, plus 13 phase skills from discovery to verified handoff.",
   "author": {
     "name": "Atri10",
     "url": "https://github.com/Atri10"
@@ -11,10 +11,12 @@
   "repository": "https://github.com/Atri10/executor",
   "license": "MIT",
   "keywords": [
+    "agent-orchestration",
+    "agent-framework",
+    "orchestration",
+    "state-machine",
     "workflow",
     "agent",
-    "initiative",
-    "planning",
     "skills"
   ]
 }

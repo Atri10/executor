@@ -1,11 +1,16 @@
 # The Executor
 
-An initiative-scoped workflow system for coding agents. You describe a
-major idea; the engine takes it through intake, discovery, architecture,
-design, specification, planning, plan regression, execution, review, and
-verification — with a strict per-initiative ID namespace, separated
-thinking and execution stores, and schema-enforced contracts at every
-state transition.
+**An agent-orchestration framework.** A dependency-free Python engine owns a
+long-running body of work: it journals every accepted payload, folds the
+journal into the current state, and emits exactly one typed action for
+whatever drives it — an agent, a script, or a human. Every state transition
+is a schema-checked document, and every claim an agent makes is checked
+against the journal before it lands.
+
+[![CI](https://github.com/Atri10/executor/actions/workflows/ci.yml/badge.svg)](https://github.com/Atri10/executor/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Atri10/executor)](https://github.com/Atri10/executor/releases)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Nothing floats.** Every document, task, review, verdict, and ruling
 carries an ID that names the initiative it belongs to. One initiative
@@ -17,10 +22,20 @@ without review, a gate cleared by a controller that decided to be helpful —
 the engine refuses it, in code, before it lands. Contracts enforced by
 prose are hopes; contracts enforced by schemas and a fold are contracts.
 
-Works with any agent that can read skill files from a directory — Claude
-Code, Codex, omp, or anything similar. The
-skills are markdown; the engine is Python 3.11+, dependency-free, and runs
-on macOS, Linux, and Windows.
+The framework separates four layers, and each is usable without the others:
+
+| Layer | What it owns | Where it lives |
+|---|---|---|
+| Runtime | the journal, the fold, the payload schemas, the projections | `engine/executor/` — Python 3.11+, standard library only |
+| Protocol | the phases, action types, ID grammar, and two stores | `executor next` emits one typed action; `executor ingest` is the only write path |
+| Policy | what each phase requires, how critique and evidence work | thirteen Agent Skills under `skills/` |
+| Adapters | how one harness loads and drives the layer above | Claude Code, Codex, Cursor, omp, Antigravity, Devin, and Pi manifests; the CLI |
+
+The engine does not care what performs the work: anything that can run a
+command and read JSON can take the action, and the same contracts judge the
+result. The phase order and payload schemas are the versioned protocol; the
+skills are policy and are meant to be forked; each harness manifest is one
+file. It runs on macOS, Linux, and Windows.
 
 ## In sixty seconds
 
@@ -49,16 +64,18 @@ The loop is always the same: **`next` gives you one typed action, you do
 that one thing, and the engine decides again.** `next` also returns a
 `resume` block — phase, phase state, last event, open slots, task counts —
 so every action is self-describing for whoever or whatever picks it up,
-and nothing depends on remembering where the run was.
+and nothing depends on remembering where the run was. Every action is JSON
+on stdout, so the caller can be an agent, a scheduler, or a CI job.
 
 ## Install
 
-The framework is an [Agent Skill](https://agentskills.io/) bundle: 13 skills
-under `skills/`, with the Python engine shipped inside the `executor` skill at
-`skills/executor/scripts/lib/executor/`. Python 3.11+ is the only requirement;
-the engine is standard library only. The launcher resolves the engine relative
-to itself, so no `pip`, virtualenv, `PYTHONPATH`, or command on `PATH` is
-needed:
+Distribution is an adapter over the runtime. The repository is an
+[Agent Skill](https://agentskills.io/) bundle — 13 skills under `skills/`, with
+the Python engine shipped inside the `executor` skill at
+`skills/executor/scripts/lib/executor/` — so installing for a skill harness is
+a copy, not a package build. Python 3.11+ is the only requirement; the engine
+is standard library only. The launcher resolves the engine relative to itself,
+so no `pip`, virtualenv, `PYTHONPATH`, or command on `PATH` is needed:
 
 ```bash
 python3 ~/.agents/skills/executor/scripts/executor --version   # 3.0.0
@@ -207,6 +224,29 @@ python3 -m executor --version
 Both spellings run the same code. `scripts/sync_engine.py` mirrors
 `engine/executor/` into the skill bundle and `--check` fails CI when they
 differ, so the two copies cannot drift.
+
+## Driving it from code or CI
+
+The skills are one adapter. The same engine runs as a module and as a CLI, so
+a scheduler, a CI job, or a host service can own the loop:
+
+```bash
+export PYTHONPATH=<clone>/engine
+python3 -m executor next                    # {"action": "PHASE-ENTER", ...} — one action
+python3 -m executor ingest payload.json     # validate → fold → render
+python3 -m executor check --verify-facts    # chain, edges, liveness, graph integrity
+```
+
+`next` is the whole scheduler API: it returns one action and re-emits an open
+dispatch rather than minting a second one, so a polling loop is safe. `check`
+is the whole audit API: it recomputes the hash chain, re-renders every
+projection, and exits non-zero when the store or the statement graph has
+drifted — which is why it belongs in CI, not in a review checklist.
+
+What you can change without touching the engine: the phase skills (policy),
+the harness manifests (adapters), and the views. What the engine keeps when
+everything around it changes: the ID grammar, the payload schemas, the
+journal chain, and the refusal list.
 
 ## How a run is driven
 
@@ -377,7 +417,7 @@ Enforcement is per dispatch: a dispatch this engine minted records
 `rules: v2` in its context (and in its prompt), and only those answers are
 judged — an upgrade never rejects the work it inherited.
 
-## The skills, and when each one loads
+## The policy layer: thirteen skills, and when each one loads
 
 | Skill | Loads when | It owns |
 |---|---|---|
@@ -761,6 +801,12 @@ carries the policy.
 
 This README is the project's single design document: the protocol, the
 reasoning behind each invariant, and the flows that drive it all live here.
+
+---
+
+If the framework catches one bad merge for you, a star helps the next
+engineer find it:
+[github.com/Atri10/executor](https://github.com/Atri10/executor).
 
 ## License
 

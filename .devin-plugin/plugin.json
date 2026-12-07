@@ -1,7 +1,7 @@
 {
   "name": "executor",
   "version": "3.0.0",
-  "description": "Journaled, phase-gated workflow engine: 13 skills covering discovery, architecture, specification, planning, execution, review, verification, and handoff.",
+  "description": "Agent-orchestration framework: a journaled, schema-enforced state machine with 13 phase skills covering discovery, architecture, specification, planning, execution, review, verification, and handoff.",
   "author": {
     "name": "Atri10"
   },
@@ -9,10 +9,12 @@
   "repository": "https://github.com/Atri10/executor",
   "license": "MIT",
   "keywords": [
+    "agent-orchestration",
+    "agent-framework",
+    "orchestration",
+    "state-machine",
     "workflow",
     "agent",
-    "initiative",
-    "planning",
     "skills"
   ]
 }

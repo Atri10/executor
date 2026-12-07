@@ -5,14 +5,14 @@
     "url": "https://github.com/Atri10"
   },
   "metadata": {
-    "description": "Initiative-scoped workflow engine and skill library for coding agents",
+    "description": "Agent-orchestration framework: journaled, schema-enforced workflow with 13 phase skills",
     "version": "3.0.0"
   },
   "plugins": [
     {
       "name": "executor",
       "source": "./",
-      "description": "Journaled, phase-gated workflow engine: 13 skills covering discovery, architecture, specification, planning, execution, review, verification, and handoff.",
+      "description": "Agent-orchestration framework for coding agents: journaled state, typed engine actions, and 13 phase skills from discovery to verified handoff.",
       "version": "3.0.0",
       "author": {
         "name": "Atri10"

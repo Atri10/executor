@@ -1,15 +1,16 @@
 {
   "name": "@atri10/executor",
   "version": "3.0.0",
-  "description": "Initiative-scoped workflow engine and skill library for coding agents.",
+  "description": "Agent-orchestration framework for coding agents: journaled state, schema-enforced actions, and 13 phase skills.",
   "private": true,
   "license": "MIT",
   "keywords": [
     "pi-package",
+    "agent-orchestration",
+    "agent-framework",
+    "state-machine",
     "workflow",
     "agent",
-    "initiative",
-    "planning",
     "skills"
   ],
   "pi": {

@@ -5,11 +5,11 @@ description: Use when a request arrives and it is unclear whether it needs an in
 
 # The Executor
 
-A body of work gets one **Initiative**. The initiative owns a folder, an ID
-namespace, and every document produced about it — charter, research,
-architecture, decisions, interfaces, design, spec, risks, verification,
-plans. Execution artifacts for those plans live in a separate store, keyed
-by the same IDs.
+An agent-orchestration framework in which a body of work gets one
+**Initiative**. The initiative owns a folder, an ID namespace, and every
+document produced about it — charter, research, architecture, decisions,
+interfaces, design, spec, risks, verification, plans. Execution artifacts for
+those plans live in a separate store, keyed by the same IDs.
 
 Nothing floats. Every document, every task, every review, every ruling
 carries an ID that names the initiative it belongs to, and no document

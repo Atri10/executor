@@ -1,9 +1,9 @@
 # Contributing to The Executor
 
-Thanks for your interest in improving The Executor. This repository is a
-library of agent-readable skill documents plus the Python engine those
-skills drive — no build step, no runtime dependency beyond Python 3.11+. The
-contributions that matter most are:
+Thanks for your interest in improving The Executor. This repository is an
+agent-orchestration framework: a Python runtime that owns the workflow state,
+and the skill documents that are its policy layer — no build step, no runtime
+dependency beyond Python 3.11+. The contributions that matter most are:
 
 1. **Skill edits** — clearer routing, better gates, sharper prompts.
 2. **Engine fixes** — the engine in `engine/executor/` is the enforcer of
