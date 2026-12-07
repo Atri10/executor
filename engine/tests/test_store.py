@@ -762,6 +762,12 @@ class VersionTests(TmpCase):
         self.assertEqual(err.code, "store_outdated")
         self.assertIn("migrate", err.msg)
 
+    def test_an_older_store_layout_asks_for_migrate(self):
+        self.put_meta(engine_version=__version__, store_version="v1")
+        err = self.refused()
+        self.assertEqual(err.code, "store_outdated")
+        self.assertIn("layout", err.msg)
+
     def test_an_unreadable_or_missing_version_counts_as_oldest(self):
         for meta in ({"engine_version": "garbage"}, {}):
             with self.subTest(meta=meta):

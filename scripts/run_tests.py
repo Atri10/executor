@@ -97,9 +97,11 @@ def main(argv: list[str] | None = None) -> int:
     pct = cov.report(show_missing=True)
     if not ok:
         return 1
-    if args.pattern or args.shard:
-        # A filtered or sharded run never covers the whole program; the floor
-        # belongs to the full run.
+    full = args.shard is None or args.shard == "1/1"
+    if args.pattern or not full:
+        # A filtered or partial shard never covers the whole program; the
+        # floor belongs to the full run. `1/1` is the full run under another
+        # spelling, so it is held to it.
         return 0
     if pct < FLOOR:
         print(f"coverage {pct:.2f}% is below the {FLOOR:.0f}% floor",

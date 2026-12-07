@@ -78,10 +78,9 @@ def _check_source(src: dict, field: str) -> None:
         if not (src.get("ref") or src.get("url")):
             raise Rejection("missing_source_field", f"{field}.ref",
                             "ref or url for doc source", "missing")
-    elif stype == "ruling":
-        if not src.get("ref"):
-            raise Rejection("missing_source_field", f"{field}.ref",
-                            "ruling id (e.g. R01)", "missing")
+    elif stype == "ruling" and not src.get("ref"):
+        raise Rejection("missing_source_field", f"{field}.ref",
+                        "ruling id (e.g. R01)", "missing")
 
 
 def validate_statement(stmt: dict, field: str = "$") -> None:
