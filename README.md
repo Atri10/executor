@@ -774,10 +774,12 @@ by mutation testing — `scripts/mutate.py` mutates the AST of the engine
 modules and fails if a mutant survives without a recorded reason in
 `scripts/mutation-allow.json`.
 
-CI (`.github/workflows/ci.yml`) runs the suite on ubuntu, macOS and
-Windows under the pinned 100% branch floor, the skill contract validator,
-the prompt-injection lint, and the secret scan — the engine's own
-`executor check --secrets` smoke plus gitleaks over the full history.
+CI (`.github/workflows/ci.yml`) runs the suite on ubuntu, macOS, and
+Windows. The 100% branch floor is measured on ubuntu and macOS; Windows runs
+the same tests in six shards without coverage accounting. CI also runs the
+skill contract validator, the prompt-injection lint, and the secret scan — the
+engine's own `executor check --secrets` smoke plus gitleaks over the full
+history.
 
 ## Safety
 
