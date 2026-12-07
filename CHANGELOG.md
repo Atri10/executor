@@ -9,6 +9,11 @@ project is tagged; between releases, entries are dated and `main` moves.
 
 ### Changed
 
+- CI shards the ubuntu and macOS coverage runs three ways and combines each
+  family's data in a `coverage-floor` job, so wall-clock time is a third of
+  the full run. The floor is still measured per architecture, never across
+  them: `run_tests.py --coverage-data PATH` writes a shard's data and a
+  combining job enforces the floor.
 - The project presents itself as an **agent-orchestration framework** — the
   engine is the runtime, the skills are the policy layer, and each harness
   manifest is an adapter — instead of a skill library that ships an engine.

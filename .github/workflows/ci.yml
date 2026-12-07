@@ -22,23 +22,46 @@ jobs:
     # A racing or hung suite must fail fast. The v2.2.0 run spent 33 minutes on
     # Windows inside a provisioning race before reporting, and 45 minutes in
     # total. Every shard now has a budget it can actually meet; a red job is
-    # useful in minutes, not hours.
-    timeout-minutes: 15
+    # useful in minutes, not hours. The budget is 20 rather than 15 because a
+    # queue delay counts against it: a macOS job queued for 15 minutes was
+    # cancelled before it ever started.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
           # The 100% floor is measured once per architecture, on the platforms
-          # that finish it comfortably: Ubuntu in ~3.5 min, macOS in ~9.
+          # that finish it comfortably. Ubuntu and macOS each run three shards
+          # and upload their coverage data; one `coverage-floor` job per family
+          # combines the shards and holds the floor, so wall-clock time is a
+          # third of the full run.
           - os: ubuntu-latest
-            shard: "1/1"
+            shard: "1/3"
+            data: ubuntu-1
+            cover: "true"
+          - os: ubuntu-latest
+            shard: "2/3"
+            data: ubuntu-2
+            cover: "true"
+          - os: ubuntu-latest
+            shard: "3/3"
+            data: ubuntu-3
             cover: "true"
           - os: macos-latest
-            shard: "1/1"
+            shard: "1/3"
+            data: macos-1
+            cover: "true"
+          - os: macos-latest
+            shard: "2/3"
+            data: macos-2
+            cover: "true"
+          - os: macos-latest
+            shard: "3/3"
+            data: macos-3
             cover: "true"
           # Windows process creation is order-of-magnitude slower. Six shards
-          # keep each job inside the 15-minute budget; four shards timed out
-          # on shard 4/4 during live git provisioning. The same source still
+          # keep each job inside the job budget; four shards timed out on
+          # shard 4/4 during live git provisioning. The same source still
           # meets the branch floor on Linux and macOS, so a Windows-only gap
           # has to be a branch that does not exist on the other platforms.
           - os: windows-latest
@@ -77,17 +100,59 @@ jobs:
         # Proves the package runs as a module on this platform, not just
         # when its test runner imports it.
         run: python -m executor --version
-      - name: Suite at 100% branch coverage
-        # run_tests.py is the only entry point: it runs the suite AND
-        # enforces the fail_under=100 branch floor from pyproject.toml. A
-        # green suite below 100% fails this step by design.
+      - name: Suite (shard; coverage data for the floor job)
+        # run_tests.py is the only entry point. A shard covers part of the
+        # program, so it writes its data instead of reporting a misleading
+        # percentage; the `coverage-floor` job for this family combines every
+        # shard and enforces the fail_under=100 branch floor.
         if: matrix.cover == 'true'
-        run: python scripts/run_tests.py --shard ${{ matrix.shard }}
+        run: python scripts/run_tests.py --shard ${{ matrix.shard }} --coverage-data .coverage.${{ matrix.data }}
+      - name: Upload shard coverage
+        if: matrix.cover == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.data }}
+          path: .coverage.${{ matrix.data }}
+          # The data file starts with a dot, and v4 leaves hidden files out
+          # unless asked.
+          include-hidden-files: true
+          if-no-files-found: error
       - name: Suite (behavior; the floor is measured on Linux and macOS)
-        # A sharded run covers part of the program, so run_tests.py reports the
-        # floor without enforcing it. Every test still runs, just in parallel.
+        # Windows runs every test without coverage accounting; its platform
+        # differences are pathnames and console encoding, which the suite
+        # asserts directly.
         if: matrix.cover == 'false'
         run: python scripts/run_tests.py --no-cover --shard ${{ matrix.shard }}
+
+  coverage-floor:
+    name: Coverage floor (${{ matrix.family }})
+    # One floor per architecture, not one across them: a branch reachable only
+    # on macOS must be taken on macOS, not borrowed from a Linux shard's data.
+    needs: tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [ubuntu, macos]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install the one dev tool (coverage)
+        run: python -m pip install -r requirements-dev.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-${{ matrix.family }}-*
+          path: coverage-data
+          merge-multiple: true
+      - name: Combine the shards and hold the 100% branch floor
+        # coverage combines the relative-path data files; `coverage report`
+        # reads fail_under=100 from pyproject.toml and exits non-zero when the
+        # union is short, so a missing test fails this job, not a later reader.
+        run: |
+          python -m coverage combine coverage-data
+          python -m coverage report
 
   contract:
     name: Skill contract and prompt lint

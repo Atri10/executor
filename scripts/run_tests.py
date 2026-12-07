@@ -10,6 +10,10 @@
     python scripts/run_tests.py --shard 2/4 run one deterministic shard of the
                                             suite, so a slow platform can split
                                             the work across parallel jobs
+    python scripts/run_tests.py --shard 2/3 \\
+        --coverage-data .coverage.shard-2   one shard's coverage data, for a
+                                            job that combines every shard and
+                                            enforces the floor
 
 Pure Python, no shell: the identical command runs on macOS, Linux and
 Windows. Exit 0 when green, 1 on a failing test or a coverage shortfall,
@@ -72,6 +76,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="only run tests whose name contains this text")
     ap.add_argument("--shard", default=None, metavar="I/N",
                     help="run shard I of N (deterministic split by test id)")
+    ap.add_argument("--coverage-data", default=None, metavar="PATH",
+                    help="write coverage data to PATH instead of .coverage; a "
+                         "job that combines every shard enforces the floor")
     args = ap.parse_args(argv)
 
     os.chdir(ROOT)
@@ -87,16 +94,23 @@ def main(argv: list[str] | None = None) -> int:
               "pip install -r requirements-dev.txt", file=sys.stderr)
         return 2
 
-    cov = coverage.Coverage(config_file=str(ROOT / "pyproject.toml"))
+    cov = coverage.Coverage(config_file=str(ROOT / "pyproject.toml"),
+                            data_file=args.coverage_data)
     cov.start()
     try:
         ok = run_suite(args.pattern, args.shard)
     finally:
         cov.stop()
         cov.save()
-    pct = cov.report(show_missing=True)
     if not ok:
         return 1
+    if args.coverage_data:
+        # A shard covers part of the program. The floor belongs to the job
+        # that combines every shard's data; a partial percentage here invites
+        # misreading.
+        print(f"coverage data written to {args.coverage_data}")
+        return 0
+    pct = cov.report(show_missing=True)
     full = args.shard is None or args.shard == "1/1"
     if args.pattern or not full:
         # A filtered or partial shard never covers the whole program; the
